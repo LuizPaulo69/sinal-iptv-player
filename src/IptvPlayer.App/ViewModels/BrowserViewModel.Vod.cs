@@ -142,21 +142,35 @@ public sealed partial class BrowserViewModel
         OnPropertyChanged(nameof(IsSearching));
     }
 
-    private async Task OpenVodSectionAsync(AppSection section)
+    /// <summary>The list saved on disk, the first time the section is needed in this session. No network.</summary>
+    private async Task LoadVodFromDiskAsync(AppSection section)
     {
-        var movies = section == AppSection.Movies;
-        if (movies && !_moviesFromDisk)
+        if (section == AppSection.Movies && !_moviesFromDisk)
         {
             _moviesFromDisk = true;
             var saved = await Task.Run(() => _data.Vod.LoadMoviesAsync());
-            if (saved is not null && _movies.Items.Count == 0) _movies = saved;
+            if (saved is not null && _movies.Items.Count == 0)
+            {
+                _movies = saved;
+                RaiseCatalogChanged(AppSection.Movies);
+            }
         }
-        else if (!movies && !_seriesFromDisk)
+        else if (section == AppSection.Series && !_seriesFromDisk)
         {
             _seriesFromDisk = true;
             var saved = await Task.Run(() => _data.Vod.LoadSeriesAsync());
-            if (saved is not null && _seriesCatalog.Items.Count == 0) _seriesCatalog = saved;
+            if (saved is not null && _seriesCatalog.Items.Count == 0)
+            {
+                _seriesCatalog = saved;
+                RaiseCatalogChanged(AppSection.Series);
+            }
         }
+    }
+
+    private async Task OpenVodSectionAsync(AppSection section)
+    {
+        var movies = section == AppSection.Movies;
+        await LoadVodFromDiskAsync(section);
         if (Section != section) return;
 
         var count = movies ? _movies.Items.Count : _seriesCatalog.Items.Count;
@@ -210,6 +224,7 @@ public sealed partial class BrowserViewModel
                     catch (Exception e) { Log.Warn("Não consegui salvar os filmes no disco", e); }
                 });
                 if (changed && Section == section) BuildVodCategories();
+                if (changed) RaiseCatalogChanged(AppSection.Movies);
             }
             else
             {
@@ -223,6 +238,7 @@ public sealed partial class BrowserViewModel
                     catch (Exception e) { Log.Warn("Não consegui salvar as séries no disco", e); }
                 });
                 if (changed && Section == section) BuildVodCategories();
+                if (changed) RaiseCatalogChanged(AppSection.Series);
             }
             if (Section == section)
             {
@@ -270,11 +286,14 @@ public sealed partial class BrowserViewModel
         var favoritesItem = new CategoryItem(CategoryItem.FavoritesId, "Favoritos", "", "SUA LISTA") { Count = favorites.Count };
         VodCategories.Add(continueItem);
         VodCategories.Add(favoritesItem);
-        var categories = movies ? _movies.VisibleCategories : _seriesCatalog.VisibleCategories;
+        var hidden = movies ? _hiddenMovies : _hiddenSeries;
+        var all = movies ? _movies.VisibleCategories : _seriesCatalog.VisibleCategories;
+        var categories = all.Where(c => !hidden.Contains(c.Id)).ToList();
         foreach (var c in categories)
             VodCategories.Add(new CategoryItem(c.Id, c.Name) { Count = movies ? _movies.CountIn(c.Id) : _seriesCatalog.CountIn(c.Id) });
+        HiddenVodCount = all.Count - categories.Count;
 
-        if (categories.Count == 0 && continueCount == 0 && keep is null or CategoryItem.FavoritesId)
+        if (all.Count == 0 && continueCount == 0 && keep is null or CategoryItem.FavoritesId)
         {
             // The list is still on its way (or did not come): nothing picked yet, so the first
             // category is picked when it arrives (and not the empty favorites for good).
@@ -435,9 +454,10 @@ public sealed partial class BrowserViewModel
         var movies = IsMoviesSection;
         var moviesCatalog = _movies;
         var seriesCatalog = _seriesCatalog;
+        var hidden = (movies ? _hiddenMovies : _hiddenSeries).ToHashSet();
         var results = await Task.Run(() => movies
-            ? moviesCatalog.Search(text, MaxVodSearchResults).Cast<IVodItem>().ToList()
-            : seriesCatalog.Search(text, MaxVodSearchResults).Cast<IVodItem>().ToList());
+            ? moviesCatalog.Search(text, MaxVodSearchResults, hidden).Cast<IVodItem>().ToList()
+            : seriesCatalog.Search(text, MaxVodSearchResults, hidden).Cast<IVodItem>().ToList());
         if (cts.IsCancellationRequested || text != SearchText.Trim() || movies != IsMoviesSection) return;
 
         Details = null;

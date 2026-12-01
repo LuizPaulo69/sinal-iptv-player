@@ -77,6 +77,26 @@ public sealed class VodCatalog<T> where T : class, IVodItem
     public IReadOnlyList<T> Search(string? query, int max = 500) =>
         _names.Search(query, max).Select(i => Items[i]).ToList();
 
+    /// <summary>The same, leaving out titles that only sit in <paramref name="hidden"/> categories.</summary>
+    public IReadOnlyList<T> Search(string? query, int max, IReadOnlySet<string> hidden) =>
+        hidden.Count == 0
+            ? Search(query, max)
+            : _names.Search(query, int.MaxValue).Select(i => Items[i]).Where(item => IsShown(item, hidden)).Take(max).ToList();
+
+    /// <summary>False when every category the title sits in was hidden by the user.</summary>
+    public bool IsShown(T item, IReadOnlySet<string> hidden)
+    {
+        if (hidden.Count == 0) return true;
+        var placed = false;
+        foreach (var cat in item.ExtraCategoryIds.Prepend(item.CategoryId))
+        {
+            if (!_categoryNames.ContainsKey(cat) || cat == OrphanCategoryId) continue;
+            if (!hidden.Contains(cat)) return true;
+            placed = true;
+        }
+        return !placed && !hidden.Contains(OrphanCategoryId);
+    }
+
     private void AddTo(string categoryId, T item)
     {
         if (!_byCategory.TryGetValue(categoryId, out var list))

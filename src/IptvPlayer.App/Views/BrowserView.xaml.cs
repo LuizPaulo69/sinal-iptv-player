@@ -7,9 +7,11 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using IptvPlayer.App.Services;
 using IptvPlayer.App.ViewModels;
 using IptvPlayer.Core;
 using IptvPlayer.Core.Epg;
+using IptvPlayer.Core.Settings;
 using IptvPlayer.Core.Vod;
 
 namespace IptvPlayer.App.Views;
@@ -73,6 +75,7 @@ public partial class BrowserView : UserControl
         Video.MediaPlayer = vm.MediaPlayer;
         vm.DetachVideo += Detach;
         vm.PropertyChanged += OnViewModelChanged;
+        vm.SettingsRequested += OnSettingsRequested;
         Log.Info($"Área de vídeo ligada ao player (superfície {(vm.MediaPlayer.Hwnd != IntPtr.Zero ? "ok" : "AUSENTE")})");
     }
 
@@ -82,6 +85,8 @@ public partial class BrowserView : UserControl
         if (_vm is null) return;
         _vm.DetachVideo -= Detach;
         _vm.PropertyChanged -= OnViewModelChanged;
+        _vm.SettingsRequested -= OnSettingsRequested;
+        _settingsWindow?.Close();
         if (_vm.IsFullScreen) (_window as MainWindow)?.SetFullScreen(false);
         if (!_vm.IsPlayerShutDown) Video.MediaPlayer = null;
         _vm = null;
@@ -279,6 +284,11 @@ public partial class BrowserView : UserControl
 
         switch (key)
         {
+            case Key.OemComma when mods == ModifierKeys.Control:
+                OpenSettings(SettingsPage.Reproducao);
+                e.Handled = true;
+                break;
+
             case Key.F when mods == ModifierKeys.Control:
                 if (vm.IsFullScreen) vm.IsFullScreen = false;
                 SearchBox.Focus();
@@ -483,26 +493,25 @@ public partial class BrowserView : UserControl
         if (_vm is not { } vm || sender is not FrameworkElement anchor) return;
         var menu = NewMenu(anchor, PlacementMode.Bottom);
         menu.Items.Add(new MenuItem { Header = vm.AccountSummary, IsEnabled = false });
+        if (vm.Env.Updates.Available is { } release)
+        {
+            var update = new MenuItem
+            {
+                Header = $"Baixar a versão nova ({UpdateVersion.Text(release.Version)})",
+                Foreground = (Brush)Application.Current.Resources["SinalAccentSoftBrush"],
+                FontWeight = FontWeights.SemiBold,
+                ToolTip = release.PageUrl,
+            };
+            update.Click += (_, _) => Shell.OpenUrl(release.PageUrl);
+            menu.Items.Add(update);
+        }
         menu.Items.Add(new Separator());
 
+        var settings = new MenuItem { Header = "Configurações", InputGestureText = "Ctrl+," };
+        settings.Click += (_, _) => OpenSettings(SettingsPage.Reproducao);
+        menu.Items.Add(settings);
         var keys = new MenuItem { Header = "Atalhos do teclado" };
-        foreach (var line in new[]
-                 {
-                     "Ctrl+F · buscar",
-                     "↑ ↓ · canal anterior / próximo",
-                     "F ou F11 · tela cheia (Esc sai)",
-                     "Clique duplo no vídeo · tela cheia",
-                     "M · tirar ou voltar o som",
-                     "+ − · volume",
-                     "Filmes e séries: espaço · pausar ou continuar",
-                     "Filmes e séries: ← → · voltar ou avançar 10 s",
-                     "Filmes e séries: ↑ ↓ · volume",
-                     "Séries: N · próximo episódio",
-                     "Esc · voltar",
-                 })
-        {
-            keys.Items.Add(new MenuItem { Header = line, IsEnabled = false });
-        }
+        keys.Click += (_, _) => OpenSettings(SettingsPage.Atalhos);
         menu.Items.Add(keys);
         menu.Items.Add(new Separator());
 
@@ -515,29 +524,88 @@ public partial class BrowserView : UserControl
         menu.Items.Add(logout);
         menu.Items.Add(new Separator());
 
-        var project = new MenuItem { Header = "Página do projeto e novas versões", ToolTip = ProjectUrl };
-        project.Click += (_, _) => OpenInBrowser(ProjectUrl);
+        var project = new MenuItem { Header = "Página do projeto", ToolTip = ReleaseCheck.ProjectUrl };
+        project.Click += (_, _) => Shell.OpenUrl(ReleaseCheck.ProjectUrl);
         menu.Items.Add(project);
-        menu.Items.Add(new MenuItem { Header = $"Sinal IPTV Player {AppVersion}", IsEnabled = false });
+        menu.Items.Add(new MenuItem { Header = $"Sinal IPTV Player {vm.Env.Updates.CurrentText}", IsEnabled = false });
         LastMenu = menu;
         menu.IsOpen = true;
     }
 
-    private const string ProjectUrl = "https://github.com/LuizPaulo69/sinal-iptv-player";
+    // ---- Configurações -------------------------------------------------------------------------
 
-    private static string AppVersion => typeof(BrowserView).Assembly.GetName().Version?.ToString(3) ?? "";
+    private SettingsWindow? _settingsWindow;
 
-    private static void OpenInBrowser(string url)
+    /// <summary>The Configurações window open now (self-test).</summary>
+    public SettingsWindow? SettingsWindowForTest => _settingsWindow;
+
+    private void OnSettingsRequested(SettingsPage page, AppSection section) => OpenSettings(page, section);
+
+    /// <summary>Opens Configurações over the main window; the channel keeps playing behind it.</summary>
+    public void OpenSettings(SettingsPage page, AppSection? categorySection = null)
     {
-        try
+        if (_vm is not { } vm) return;
+        if (_settingsWindow is { } open)
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+            open.ViewModel.ShowPage(page);
+            open.Activate();
+            return;
         }
-        catch (Exception e)
+        if (vm.IsFullScreen) vm.IsFullScreen = false;
+
+        var section = categorySection ?? (vm.IsVodSection ? vm.Section : AppSection.Live);
+        var window = new SettingsWindow(new SettingsViewModel(vm, page, section)) { Owner = _window };
+        _settingsWindow = window;
+        window.Closed += (_, _) => _settingsWindow = null; // Windows gives the keyboard back to the main window
+        Log.Info($"Configurações abertas em {page}");
+        if (App.IsAutoTest)
         {
-            Log.Warn("Não consegui abrir o navegador", e);
+            // The self-test drives the window itself and must not take the keyboard from whoever uses the PC.
+            window.ShowActivated = false;
+            window.Show();
+        }
+        else
+        {
+            window.ShowDialog();
         }
     }
+
+    // ---- Category lists: right click ------------------------------------------------------------
+
+    /// <summary>A right click must not open the category (the list would select it): only the menu opens.</summary>
+    public void OnCategoryRightButtonDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    /// <summary>"Esconder esta categoria" on the provider's categories (not on Favoritos and the like).</summary>
+    private void OnCategoryRightButtonUp(object sender, MouseButtonEventArgs e) => ShowCategoryMenu(sender, e);
+
+    /// <summary>The same menu for the movie and series categories (called by VodPage).</summary>
+    public void ShowCategoryMenu(object sender, MouseButtonEventArgs e)
+    {
+        e.Handled = true;
+        if (_vm is not { } vm || sender is not ListBox list) return;
+        if (e.OriginalSource is not DependencyObject source
+            || ItemsControl.ContainerFromElement(list, source) is not ListBoxItem { DataContext: CategoryItem { IsSpecial: false } category })
+        {
+            return;
+        }
+
+        var menu = new ContextMenu { PlacementTarget = list, Placement = PlacementMode.MousePoint };
+        var hide = new MenuItem { Header = "Esconder esta categoria", Icon = MenuGlyph("") };
+        hide.Click += (_, _) => vm.HideCategoryCommand.Execute(category);
+        menu.Items.Add(hide);
+        var manage = new MenuItem { Header = "Escolher as categorias…" };
+        manage.Click += (_, _) => OpenSettings(SettingsPage.Categorias, vm.IsVodSection ? vm.Section : AppSection.Live);
+        menu.Items.Add(manage);
+        LastMenu = menu;
+        menu.IsOpen = true;
+    }
+
+    private static TextBlock MenuGlyph(string glyph) => new()
+    {
+        Text = glyph,
+        FontFamily = (FontFamily)Application.Current.Resources["IconFont"],
+        FontSize = 13,
+    };
 
     // ---- Audio and subtitle menus --------------------------------------------------------------
 

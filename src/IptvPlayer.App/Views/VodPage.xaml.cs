@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
 using IptvPlayer.App.ViewModels;
 
 namespace IptvPlayer.App.Views;
@@ -48,6 +50,16 @@ public partial class VodPage : UserControl
     private void OnPosterListSizeChanged(object sender, SizeChangedEventArgs e)
     {
         if (e.WidthChanged) Rebuild(scrollToTop: false);
+    }
+
+    // A right click on a category: the same menu as on the live list ("Esconder esta categoria").
+    private void OnCategoryRightButtonDown(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private void OnCategoryRightButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        DependencyObject? parent = this;
+        while (parent is not null and not BrowserView) parent = VisualTreeHelper.GetParent(parent);
+        (parent as BrowserView)?.ShowCategoryMenu(sender, e);
     }
 
     private void Rebuild(bool scrollToTop)

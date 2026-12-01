@@ -35,14 +35,32 @@ public sealed class TvGuide
         _descBase = descBase;
     }
 
+    /// <summary>The same guide read with another shift (shares everything, so it is cheap).</summary>
+    private TvGuide(TvGuide source, TimeSpan shift)
+        : this(source.FilePath, source.FetchedAt, source.CoversUntil, source.ProgrammeCount,
+            source._titles, source._idByName, source._byId, source._descBase)
+    {
+        _resolved = source._resolved;
+        Shift = shift;
+    }
+
     public string FilePath { get; }
     public DateTimeOffset FetchedAt { get; }
 
-    /// <summary>When the last programme in the guide ends.</summary>
+    /// <summary>When the last programme in the guide ends (as the provider wrote it, without <see cref="Shift"/>).</summary>
     public DateTimeOffset? CoversUntil { get; }
 
     public int ChannelCount => _byId.Count;
     public int ProgrammeCount { get; }
+
+    /// <summary>
+    /// Added to every time of the guide. Some providers write the times in the wrong time zone, so the whole
+    /// guide comes a few hours early or late; the user corrects it in Configurações.
+    /// </summary>
+    public TimeSpan Shift { get; }
+
+    /// <summary>This guide with every time moved by <paramref name="shift"/> (not added to the current one).</summary>
+    public TvGuide WithShift(TimeSpan shift) => shift == Shift ? this : new TvGuide(this, shift);
 
     /// <summary>
     /// Time to download it again: after 12 hours, or sooner when the guide is about to run out
@@ -52,7 +70,7 @@ public sealed class TvGuide
     {
         var age = now - FetchedAt;
         if (age >= TimeSpan.FromHours(12) || age < TimeSpan.Zero) return true;
-        return age >= TimeSpan.FromHours(1) && (CoversUntil is null || CoversUntil < now + TimeSpan.FromHours(2));
+        return age >= TimeSpan.FromHours(1) && (CoversUntil is null || CoversUntil + Shift < now + TimeSpan.FromHours(2));
     }
 
     /// <summary>Whether the guide has this channel (by its epg id, or by name when the id does not match).</summary>
@@ -61,7 +79,7 @@ public sealed class TvGuide
     public (Programme? Now, Programme? Next) NowAndNext(LiveChannel channel, DateTimeOffset now)
     {
         if (Resolve(channel) is not { Length: > 0 } slots) return (null, null);
-        var t = now.ToUnixTimeSeconds();
+        var t = (now - Shift).ToUnixTimeSeconds();
         int lo = 0, hi = slots.Length - 1, found = -1;
         while (lo <= hi)
         {
@@ -85,7 +103,7 @@ public sealed class TvGuide
     public IReadOnlyList<Programme> Between(LiveChannel channel, DateTimeOffset from, DateTimeOffset to)
     {
         if (Resolve(channel) is not { Length: > 0 } slots) return [];
-        long a = from.ToUnixTimeSeconds(), b = to.ToUnixTimeSeconds();
+        long a = (from - Shift).ToUnixTimeSeconds(), b = (to - Shift).ToUnixTimeSeconds();
         var list = new List<Programme>();
         foreach (var slot in slots)
         {
@@ -130,8 +148,8 @@ public sealed class TvGuide
     });
 
     private Programme ToProgramme(Slot slot) => new(
-        DateTimeOffset.FromUnixTimeSeconds(slot.Start),
-        DateTimeOffset.FromUnixTimeSeconds(slot.Stop),
+        DateTimeOffset.FromUnixTimeSeconds(slot.Start) + Shift,
+        DateTimeOffset.FromUnixTimeSeconds(slot.Stop) + Shift,
         _titles[slot.Title])
     {
         Source = this,

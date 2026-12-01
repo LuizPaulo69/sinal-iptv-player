@@ -55,6 +55,8 @@ canais no ritmo de um canal ao vivo, repetindo o vídeo sem fim, e tem:
   97 está quebrada.
 - **Séries:** 300 em 3 categorias, de 1 a 4 temporadas, com episódios de 2min30. A 30002 manda os episódios
   como uma lista por temporada, a 30004 como uma lista só, e a 30003 não tem episódios.
+- **GitHub de mentira** (`/_github/releases/latest`): responde como o GitHub que a versão 9.9.9 saiu, para
+  testar o aviso de versão nova sem perguntar ao GitHub de verdade. Sem User-Agent ele recusa, como o GitHub.
 
 ```bash
 # 1. gerar os vídeos, o filme, o episódio, os logos e as capas de teste com o ffmpeg
@@ -94,6 +96,8 @@ dist/IptvPlayer.exe --dados PASTA_DADOS --autoteste PASTA_RESULTADO \
 | `--tela-cheia` | Entra na tela cheia (clique duplo simulado), troca de canal lá dentro e sai |
 | `--filmes` | Abre Filmes: grade e rolagem, página de um filme, tocar, pular, pausar, "Continuar de", o filme fora do ar, o sem detalhes, favoritos e "Continuar assistindo" |
 | `--series` | Abre Séries: página com temporadas, um episódio até o fim, a contagem e o próximo episódio sozinho, e os formatos estranhos de episódios |
+| `--configuracoes` | Abre Configurações, tira foto de cada página e confere cada escolha: memória e decodificação nas opções do VLC (e o vídeo tocando pelo processador), áudio em inglês e em português no canal de dois áudios, legendas ligadas e desligadas no filme, o ajuste do guia, uma categoria escondida (lista, link e busca), "Baixar a lista agora", apagar os últimos assistidos, o fim de um episódio sem o próximo sozinho e o aviso de versão nova. No fim deixa ligado "Abrir no último canal" |
+| `--atualizacoes URL` | Onde perguntar pela versão nova. No autoteste, sem ela, a procura fica desligada; use `http://127.0.0.1:8099/_github/releases/latest` |
 | `--observar 30` | Deixa o último canal tocando e anota quedas e reconexões |
 | `--rolar` | Rola a lista de canais até o fim (logos e travadas) |
 | `--sair` | No fim, clica em "Sair" e confere se o login salvo foi apagado |
@@ -101,7 +105,9 @@ dist/IptvPlayer.exe --dados PASTA_DADOS --autoteste PASTA_RESULTADO \
 | `--clique-duplo` | Simula o segundo clique de um clique duplo e conta quantas vezes o canal foi aberto |
 
 O relatório (`resultado.txt`) traz o tempo até cada canal entrar no ar, o formato, os quadros e blocos
-de áudio realmente tocados, a montagem da tela na abertura e a maior travada da tela durante o uso.
+de áudio realmente tocados, a montagem da tela na abertura e a maior travada da tela durante o uso. Ele
+também diz com que configurações o app abriu e, se "Abrir no último canal" estiver ligado (o `--configuracoes`
+deixa), se o canal abriu sozinho: rode de novo sem `--servidor` e com `--canais 99` para conferir.
 
 ## Estrutura
 

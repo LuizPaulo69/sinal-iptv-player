@@ -38,6 +38,12 @@ public sealed record Programme(DateTimeOffset Start, DateTimeOffset Stop, string
 /// <summary>Lookups on a channel's programme list (sorted by start, no overlaps).</summary>
 public static class Schedule
 {
+    /// <summary>The same programmes with every time moved by <paramref name="by"/> (see <see cref="TvGuide.Shift"/>).</summary>
+    public static IReadOnlyList<Programme> Shifted(IReadOnlyList<Programme> programmes, TimeSpan by) =>
+        by == TimeSpan.Zero || programmes.Count == 0
+            ? programmes
+            : programmes.Select(p => p with { Start = p.Start + by, Stop = p.Stop + by }).ToList();
+
     /// <summary>What is on at <paramref name="now"/> and what comes after. Either can be null: guides have gaps.</summary>
     public static (Programme? Now, Programme? Next) NowAndNext(IReadOnlyList<Programme> programmes, DateTimeOffset now)
     {
@@ -96,6 +102,17 @@ public static class EpgText
 
     public static DateOnly LocalDay(DateTimeOffset time, TimeZoneInfo? zone = null) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time, zone ?? TimeZoneInfo.Local).DateTime);
+
+    /// <summary>The guide time correction as read on screen: "Sem ajuste", "+1 h", "−2 h 30 min", "+30 min".</summary>
+    public static string Shift(int minutes)
+    {
+        if (minutes == 0) return "Sem ajuste";
+        var sign = minutes > 0 ? "+" : "−";
+        var abs = Math.Abs(minutes);
+        int h = abs / 60, m = abs % 60;
+        var text = h == 0 ? $"{m} min" : m == 0 ? $"{h} h" : $"{h} h {m} min";
+        return sign + text;
+    }
 }
 
 /// <summary>A guide problem the user can read ("O provedor não mandou o guia de programação.").</summary>

@@ -11,6 +11,7 @@ public sealed class AppPaths(string root)
     public string AccountFile => Path.Combine(Root, "conta.dat");
     public string Logos => Path.Combine(Root, "logos");
     public string Posters => Path.Combine(Root, "capas");
+    public string SettingsFile => Path.Combine(Root, "configuracoes.json");
 
     public static string DefaultRoot =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IptvPlayer");
@@ -39,6 +40,10 @@ public sealed class StartupOptions
     public bool Guide { get; private init; }
     public bool Movies { get; private init; }
     public bool Series { get; private init; }
+    public bool Settings { get; private init; }
+
+    /// <summary>Where the self-test asks for the newest version (a fake GitHub); without it the check is off in the self-test.</summary>
+    public string? UpdatesUrl { get; private init; }
     public string AccountFile { get; set; } = "";
     public IReadOnlyList<int> Channels { get; private init; } = [0];
 
@@ -81,6 +86,8 @@ public sealed class StartupOptions
             Guide = Flag("--guia"),
             Movies = Flag("--filmes"),
             Series = Flag("--series"),
+            Settings = Flag("--configuracoes"),
+            UpdatesUrl = Value("--atualizacoes"),
             Channels = channels is { Count: > 0 } ? channels : [0],
         };
     }

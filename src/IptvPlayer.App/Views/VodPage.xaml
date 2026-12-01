@@ -147,22 +147,33 @@
 
         <!-- Categories -->
         <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
-            <ListBox x:Name="VodCategoryList" ItemsSource="{Binding Source={StaticResource VodCategoryGroups}}"
-                     SelectedItem="{Binding SelectedVodCategory}"
-                     Background="Transparent" BorderThickness="0" Padding="12,4,12,12"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
-                     ItemContainerStyle="{StaticResource CategoryItemStyle}" ItemTemplate="{StaticResource CategoryRowTemplate}">
-                <ListBox.GroupStyle>
-                    <GroupStyle>
-                        <GroupStyle.HeaderTemplate>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" Margin="12,14,0,8" />
-                            </DataTemplate>
-                        </GroupStyle.HeaderTemplate>
-                    </GroupStyle>
-                </ListBox.GroupStyle>
-            </ListBox>
+            <DockPanel>
+                <Button DockPanel.Dock="Bottom" Style="{StaticResource LinkButton}" Margin="14,0,14,10" HorizontalAlignment="Left"
+                        Command="{Binding ManageCategoriesCommand}" ToolTip="Escolher quais categorias aparecem"
+                        Visibility="{Binding HiddenVodCount, Converter={StaticResource PositiveToVisible}}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xED1A;" FontFamily="{StaticResource IconFont}" FontSize="13" VerticalAlignment="Center" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding HiddenVodText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <ListBox x:Name="VodCategoryList" ItemsSource="{Binding Source={StaticResource VodCategoryGroups}}"
+                         SelectedItem="{Binding SelectedVodCategory}"
+                         Background="Transparent" BorderThickness="0" Padding="12,4,12,12"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                         PreviewMouseRightButtonDown="OnCategoryRightButtonDown" PreviewMouseRightButtonUp="OnCategoryRightButtonUp"
+                         ItemContainerStyle="{StaticResource CategoryItemStyle}" ItemTemplate="{StaticResource CategoryRowTemplate}">
+                    <ListBox.GroupStyle>
+                        <GroupStyle>
+                            <GroupStyle.HeaderTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" Margin="12,14,0,8" />
+                                </DataTemplate>
+                            </GroupStyle.HeaderTemplate>
+                        </GroupStyle>
+                    </ListBox.GroupStyle>
+                </ListBox>
+            </DockPanel>
         </Border>
 
         <Grid Grid.Column="1">

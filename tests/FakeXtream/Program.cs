@@ -74,6 +74,16 @@ app.MapGet("/_reset", () =>
     return Results.Text("ok");
 });
 
+// A stand-in for GitHub's "latest release", for the app's update notice (--atualizacoes in the self-test):
+// always a version far ahead of the app. Without a User-Agent it refuses, like GitHub.
+app.MapGet("/_github/releases/latest", (HttpContext ctx) =>
+    string.IsNullOrEmpty(ctx.Request.Headers.UserAgent)
+        ? Results.StatusCode(403)
+        : Results.Text("""
+            {"tag_name":"v9.9.9","name":"Sinal IPTV Player 9.9.9","draft":false,"prerelease":false,
+             "html_url":"https://github.com/LuizPaulo69/sinal-iptv-player/releases/tag/v9.9.9"}
+            """, "application/json"));
+
 app.MapGet("/player_api.php", async (HttpContext ctx) =>
 {
     var q = ctx.Request.Query;

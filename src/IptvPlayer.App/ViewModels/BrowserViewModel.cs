@@ -33,12 +33,14 @@ public sealed partial class BrowserViewModel : ObservableObject
     private CancellationTokenSource? _searchCts;
     private bool _refreshing;
 
-    public BrowserViewModel(XtreamClient client, AccountInfo? account, PlayerService player, AccountData data, Profile profile)
+    public BrowserViewModel(XtreamClient client, AccountInfo? account, PlayerService player, AccountData data, Profile profile,
+        AppEnvironment env)
     {
         _client = client;
         _player = player;
         _data = data;
         _profile = profile;
+        Env = env;
 
         Favorites = new CategoryItem(CategoryItem.FavoritesId, "Favoritos", "") { Count = profile.Favorites.Count };
         Recents = new CategoryItem(CategoryItem.RecentsId, "Últimos assistidos", "") { Count = profile.Recents.Count };
@@ -59,6 +61,7 @@ public sealed partial class BrowserViewModel : ObservableObject
         InitPlayer();
         InitGuide();
         InitVod();
+        InitSettings();
     }
 
     public MediaPlayer MediaPlayer => _player.MediaPlayer;
@@ -128,6 +131,7 @@ public sealed partial class BrowserViewModel : ObservableObject
         ListStatus = $"Lista salva de {When(saved.FetchedAt)}";
         Log.Info($"Lista do disco: {saved.Channels.Count} canais, de {saved.FetchedAt.ToLocalTime():dd/MM HH:mm}");
         _ = LoadSavedGuideAsync();
+        PlayLastChannelOnce();
     }
 
     /// <summary>Downloads a fresh list in the background (after the login behind a saved list worked).</summary>
@@ -139,6 +143,7 @@ public sealed partial class BrowserViewModel : ObservableObject
         await StopVodAsync();
         StopPlayerTimers();
         StopGuide();
+        StopSettings();
         _player.StateChanged -= OnPlayerState;
         FlushProfile();
         IsFullScreen = false;
@@ -193,6 +198,7 @@ public sealed partial class BrowserViewModel : ObservableObject
             await ApplyCatalogAsync(catalog);
             ListStatus = $"Lista atualizada às {DateTime.Now:HH:mm}";
             _online = true;
+            PlayLastChannelOnce();
             _ = StartGuideAsync();
             _ = Task.Run(async () =>
             {
@@ -260,19 +266,33 @@ public sealed partial class BrowserViewModel : ObservableObject
             NowPlaying = fresh;
         }
 
+        RebuildLiveCategories();
+        Log.Info($"Lista montada na tela em {clock.ElapsedMilliseconds} ms ({catalog.Channels.Count} canais)");
+        RaiseCatalogChanged(AppSection.Live);
+    }
+
+    /// <summary>The side list of categories, without the hidden ones, keeping the open category when it is still there.</summary>
+    private void RebuildLiveCategories()
+    {
         var keep = SelectedCategory?.Id ?? _profile.LastCategoryId;
+        var hidden = _hiddenLive;
         Categories.Clear();
         Categories.Add(Favorites);
         Categories.Add(Recents);
-        foreach (var c in catalog.VisibleCategories)
-            Categories.Add(new CategoryItem(c.Id, c.Name) { Count = catalog.CountIn(c.Id) });
+        foreach (var c in _catalog.VisibleCategories)
+        {
+            if (hidden.Contains(c.Id)) continue;
+            Categories.Add(new CategoryItem(c.Id, c.Name) { Count = _catalog.CountIn(c.Id) });
+        }
         Favorites.Count = CountExisting(_profile.Favorites);
         Recents.Count = CountExisting(_profile.Recents.Select(r => r.Id));
+        HiddenLiveCount = _catalog.VisibleCategories.Count(c => hidden.Contains(c.Id));
 
-        SelectedCategory = Categories.FirstOrDefault(c => c.Id == keep)
-                           ?? Categories.FirstOrDefault(c => !c.IsSpecial)
-                           ?? Favorites;
-        Log.Info($"Lista montada na tela em {clock.ElapsedMilliseconds} ms ({catalog.Channels.Count} canais)");
+        var pick = Categories.FirstOrDefault(c => c.Id == keep)
+                   ?? Categories.FirstOrDefault(c => !c.IsSpecial)
+                   ?? Favorites;
+        if (ReferenceEquals(pick, SelectedCategory)) RefreshChannelList();
+        else SelectedCategory = pick;
     }
 
     private int CountExisting(IEnumerable<long> ids) => ids.Count(_items.ContainsKey);
@@ -404,7 +424,8 @@ public sealed partial class BrowserViewModel : ObservableObject
         }
 
         var catalog = _catalog;
-        var results = await Task.Run(() => catalog.Search(text, MaxSearchResults));
+        var hidden = _hiddenLive.ToHashSet();
+        var results = await Task.Run(() => catalog.Search(text, MaxSearchResults, hidden));
         if (cts.IsCancellationRequested || text != SearchText.Trim()) return;
 
         var list = results.Select(c => _items.GetValueOrDefault(c.StreamId)).OfType<ChannelItem>().ToList();
@@ -467,6 +488,7 @@ public sealed partial class BrowserViewModel : ObservableObject
         await StopVodAsync();
         StopPlayerTimers();
         StopGuide();
+        StopSettings();
         _player.StateChanged -= OnPlayerState;
         FlushProfile();
         IsFullScreen = false;

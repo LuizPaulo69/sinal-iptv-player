@@ -7,7 +7,7 @@ using IptvPlayer.Core.Xtream;
 namespace IptvPlayer.App.ViewModels;
 
 /// <summary>Decides which screen is up: checking the saved login, the login form, or the channels.</summary>
-public sealed partial class MainViewModel(HttpClient http, PlayerService player, AccountStore store, string appRoot) : ObservableObject
+public sealed partial class MainViewModel(HttpClient http, PlayerService player, AccountStore store, AppEnvironment env) : ObservableObject
 {
     [ObservableProperty]
     private object? _current;
@@ -25,7 +25,7 @@ public sealed partial class MainViewModel(HttpClient http, PlayerService player,
         }
 
         // With a list saved on disk the channels show up at once; the login is checked behind them.
-        var data = new AccountData(appRoot, saved);
+        var data = new AccountData(env.Paths.Root, saved);
         var cached = await data.Catalog.LoadAsync();
         if (cached is not null)
         {
@@ -104,7 +104,7 @@ public sealed partial class MainViewModel(HttpClient http, PlayerService player,
             Log.Warn("Não consegui salvar o login", e);
         }
 
-        var data = new AccountData(appRoot, account);
+        var data = new AccountData(env.Paths.Root, account);
         var cached = await data.Catalog.LoadAsync(ct);
         var browser = OpenBrowser(client, info, data, account);
         _ = browser.StartAsync(cached);
@@ -113,7 +113,7 @@ public sealed partial class MainViewModel(HttpClient http, PlayerService player,
     private BrowserViewModel OpenBrowser(XtreamClient client, AccountInfo? info, AccountData data, XtreamAccount account)
     {
         var profile = data.Profile.Load();
-        var browser = new BrowserViewModel(client, info, Player, data, profile);
+        var browser = new BrowserViewModel(client, info, Player, data, profile, env);
         browser.LogoutRequested += () =>
         {
             store.Delete();
