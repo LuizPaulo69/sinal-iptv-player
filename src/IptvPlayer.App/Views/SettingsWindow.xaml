@@ -1,0 +1,615 @@
+<Window x:Class="IptvPlayer.App.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:IptvPlayer.App.ViewModels"
+        Title="Configurações · Sinal IPTV Player"
+        Icon="/Assets/sinal.ico"
+        Width="1000" Height="720" MinWidth="840" MinHeight="560"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource AppBackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource TextFont}"
+        FontSize="14">
+    <!-- Same frame as the main window: the app draws the top itself, Windows still moves and resizes it. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="56" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <Style x:Key="PageTitle" TargetType="TextBlock">
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}" />
+            <Setter Property="FontSize" Value="24" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="PageIntro" TargetType="TextBlock" BasedOn="{StaticResource SettingHint}">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Margin" Value="0,6,0,6" />
+        </Style>
+        <Style x:Key="PageScroll" TargetType="ScrollViewer">
+            <Setter Property="VerticalScrollBarVisibility" Value="Auto" />
+            <Setter Property="HorizontalScrollBarVisibility" Value="Disabled" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+        <!-- Every page as wide as the window allows, up to a comfortable reading width. -->
+        <Style x:Key="PageBody" TargetType="StackPanel">
+            <Setter Property="Margin" Value="44,0,44,36" />
+            <Setter Property="MaxWidth" Value="760" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+
+        <!-- Buttons that do something that cannot be undone turn red on the first click. -->
+        <Style x:Key="TwoStepButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+            <Setter Property="Content" Value="{Binding Text}" />
+            <Setter Property="Command" Value="{Binding ClickCommand}" />
+            <Setter Property="IsEnabled" Value="{Binding IsEnabled}" />
+            <Setter Property="MinWidth" Value="96" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsArmed}" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource ErrorBrush}" />
+                    <Setter Property="Foreground" Value="{StaticResource ErrorBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- A whole row of the category list is the check box: name, and how many it has. -->
+        <Style x:Key="CategoryRowCheck" TargetType="CheckBox">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource SinalFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <Border x:Name="Bg" Background="Transparent" CornerRadius="8" Padding="12,9">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border x:Name="Box" Width="18" Height="18" CornerRadius="5" BorderThickness="1.5"
+                                        BorderBrush="#4A5161" Background="Transparent" VerticalAlignment="Center">
+                                    <TextBlock x:Name="Check" Text="&#xE73E;" FontFamily="{StaticResource IconFont}" FontSize="11"
+                                               Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="Collapsed" />
+                                </Border>
+                                <TextBlock x:Name="Label" Grid.Column="1" Text="{Binding Name}" FontSize="13.5" Margin="12,0"
+                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Name}" />
+                                <TextBlock Grid.Column="2" Text="{Binding CountText}" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
+                                           VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource SinalHoverBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource SinalAccentSoftBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{StaticResource SinalAccentBrush}" />
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{StaticResource SinalAccentBrush}" />
+                                <Setter TargetName="Check" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="Label" Property="Foreground" Value="{StaticResource MutedBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="PlainListItem" TargetType="ListBoxItem">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Label and value of the account details. -->
+        <Style x:Key="InfoLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Margin" Value="0,7,24,7" />
+        </Style>
+        <Style x:Key="InfoValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13.5" />
+            <Setter Property="Margin" Value="0,7,0,7" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="248" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ================= Pages ================= -->
+        <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Height="56" Margin="22,0,0,0" IsHitTestVisible="False">
+                    <TextBlock Text="&#xE713;" FontFamily="{StaticResource IconFont}" FontSize="17" VerticalAlignment="Center" />
+                    <TextBlock Text="Configurações" FontFamily="{StaticResource DisplayFont}" FontSize="16" FontWeight="SemiBold"
+                               Margin="12,0,0,1" VerticalAlignment="Center" />
+                </StackPanel>
+                <ListBox x:Name="PageList" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}"
+                         Background="Transparent" BorderThickness="0" Padding="12,6,12,12"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ItemContainerStyle="{StaticResource CategoryItemStyle}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:SettingsNavItem}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="14" FontWeight="Normal"
+                                           Width="18" Margin="0,0,12,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding Name}" FontSize="13.5" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+
+        <Grid Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="56" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" Height="56" ToolTip="Fechar (Esc)"
+                    HorizontalAlignment="Right" VerticalAlignment="Top" WindowChrome.IsHitTestVisibleInChrome="True"
+                    Click="OnCloseClick" />
+
+            <!-- ================= Reprodução ================= -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisible}, ConverterParameter=Reproducao}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="Reprodução" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource PageIntro}"
+                               Text="Como os canais, filmes e episódios tocam. Cada mudança vale a partir do próximo canal ou vídeo que você abrir." />
+
+                    <TextBlock Text="IMAGEM E SOM" Style="{StaticResource SettingGroupLabel}" />
+                    <Border Style="{StaticResource SettingCard}">
+                        <StackPanel>
+                            <TextBlock Text="Memória antes de tocar" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Style="{StaticResource SettingHint}"
+                                       Text="Quanto do vídeo o app junta antes de mostrar. Mais tempo aguenta melhor uma internet instável; menos tempo troca de canal mais rápido. O normal é 2 segundos." />
+                            <ItemsControl Style="{StaticResource SegmentBar}" ItemsSource="{Binding Buffer.Items}" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingCard}">
+                        <StackPanel>
+                            <TextBlock Text="Decodificação do vídeo" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Style="{StaticResource SettingHint}"
+                                       Text="A placa de vídeo pesa menos no computador. Se a imagem aparecer verde, quadriculada ou travando, experimente o processador." />
+                            <ItemsControl Style="{StaticResource SegmentBar}" ItemsSource="{Binding Decoding.Items}" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingCard}">
+                        <StackPanel>
+                            <TextBlock Text="Saída de som" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Style="{StaticResource SettingHint}"
+                                       Text="O DirectSound troca de canal mais rápido. Se o som falhar ou não sair, experimente o padrão do Windows." />
+                            <ItemsControl Style="{StaticResource SegmentBar}" ItemsSource="{Binding SoundOutput.Items}" Margin="0,14,0,0" />
+                            <TextBlock Text="{Binding SoundOutputNote}" FontSize="12.5" Foreground="{StaticResource SinalAccentSoftBrush}" Margin="0,10,0,0"
+                                       Visibility="{Binding SoundOutputNote, Converter={StaticResource NotNullToVisible}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="IDIOMAS" Style="{StaticResource SettingGroupLabel}" />
+                    <Border Style="{StaticResource SettingCard}">
+                        <StackPanel>
+                            <TextBlock Text="Idioma do áudio" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Style="{StaticResource SettingHint}"
+                                       Text="Quando o canal ou o vídeo tiver mais de um áudio, este é escolhido sozinho. O que você escolher no botão de áudio de um canal ou filme continua valendo para ele." />
+                            <ItemsControl Style="{StaticResource SegmentBar}" ItemsSource="{Binding AudioLanguage.Items}" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingCard}">
+                        <StackPanel>
+                            <TextBlock Text="Legendas" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Style="{StaticResource SettingHint}"
+                                       Text="Padrão: só quando o vídeo pede, como nas falas em outra língua. Num idioma: a legenda liga sozinha quando houver." />
+                            <ItemsControl Style="{StaticResource SegmentBar}" ItemsSource="{Binding Subtitles.Items}" Margin="0,14,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <TextBlock Text="AO ABRIR E NO FIM" Style="{StaticResource SettingGroupLabel}" />
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource SinalSwitch}" Margin="20,0,0,0"
+                                      IsChecked="{Binding PlayLastChannelOnStart}" AutomationProperties.Name="Abrir no último canal" />
+                            <StackPanel>
+                                <TextBlock Text="Abrir no último canal" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}"
+                                           Text="Quando o app abrir, o último canal ao vivo que você assistiu começa a tocar." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource SinalSwitch}" Margin="20,0,0,0"
+                                      IsChecked="{Binding AutoNextEpisode}" AutomationProperties.Name="Próximo episódio sozinho" />
+                            <StackPanel>
+                                <TextBlock Text="Próximo episódio sozinho" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}"
+                                           Text="No fim de um episódio, o seguinte começa depois de 8 segundos. Desligado, o app volta para a página da série." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= Guia ================= -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisible}, ConverterParameter=Guia}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="Guia de programação" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource PageIntro}" Text="A programação vem do seu provedor." />
+
+                    <Border Style="{StaticResource SettingCard}" Margin="0,12,0,10">
+                        <StackPanel>
+                            <TextBlock Text="Ajuste do horário" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Style="{StaticResource SettingHint}"
+                                       Text="Se a programação aparece adiantada ou atrasada em relação ao que está passando, ajuste aqui. Vale só para esta conta." />
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                <Button Style="{StaticResource GhostButton}" Content="− 30 min" Command="{Binding ShiftEarlierCommand}" />
+                                <Border MinWidth="132" Height="34" Margin="8,0" CornerRadius="8" Background="{StaticResource AppBackgroundBrush}"
+                                        BorderBrush="{StaticResource LineBrush}" BorderThickness="1">
+                                    <TextBlock Text="{Binding GuideShiftText}" FontSize="13.5" FontWeight="SemiBold" Margin="14,0"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </Border>
+                                <Button Style="{StaticResource GhostButton}" Content="+ 30 min" Command="{Binding ShiftLaterCommand}" />
+                                <Button Style="{StaticResource LinkButton}" Content="Zerar" Margin="10,0,0,0" Command="{Binding ResetShiftCommand}"
+                                        Visibility="{Binding HasGuideShift, Converter={StaticResource BoolToVisible}}" />
+                            </StackPanel>
+                            <Border Margin="0,14,0,0" Padding="12,9" CornerRadius="8" Background="{StaticResource PanelRaisedBrush}">
+                                <DockPanel>
+                                    <TextBlock DockPanel.Dock="Left" Text="&#xE823;" FontFamily="{StaticResource IconFont}" FontSize="13"
+                                               Foreground="{StaticResource SinalAccentSoftBrush}" Margin="0,2,10,0" VerticalAlignment="Top" />
+                                    <TextBlock Text="{Binding GuidePreview}" FontSize="13" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Baixar de novo" Margin="20,0,0,0"
+                                    VerticalAlignment="Center" Command="{Binding DownloadGuideCommand}" IsEnabled="{Binding CanDownloadGuide}" />
+                            <StackPanel>
+                                <TextBlock Text="Guia baixado" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}" Text="{Binding GuideSummary}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= Categorias ================= -->
+            <DockPanel Grid.Row="1" Margin="44,0,44,24" MaxWidth="760" HorizontalAlignment="Stretch"
+                       Visibility="{Binding Page, Converter={StaticResource EqualsToVisible}, ConverterParameter=Categorias}">
+                <StackPanel DockPanel.Dock="Top">
+                    <TextBlock Text="Categorias" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource PageIntro}"
+                               Text="Desmarque o que você não quer ver. A categoria sai da lista ao lado e da busca; os favoritos continuam aparecendo. Vale só para esta conta." />
+                    <DockPanel Margin="0,12,0,0">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding CategorySummary}" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center" />
+                        <ItemsControl Style="{StaticResource SegmentBar}" ItemsSource="{Binding CategorySection.Items}" />
+                    </DockPanel>
+                    <DockPanel Margin="0,12,0,8">
+                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+                            <Button Style="{StaticResource GhostButton}" Content="Mostrar todas" Command="{Binding ShowAllCategoriesCommand}" Height="38" />
+                            <Button Style="{StaticResource GhostButton}" Content="Esconder todas" Command="{Binding HideAllCategoriesCommand}" Height="38"
+                                    Margin="8,0,0,0" />
+                        </StackPanel>
+                        <Grid>
+                            <TextBox x:Name="CategoryFilterBox" Style="{StaticResource SinalTextBox}" Padding="36,0,12,0"
+                                     Text="{Binding CategoryFilter, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Text="&#xE71C;" FontFamily="{StaticResource IconFont}" FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                       Margin="13,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False" />
+                            <TextBlock Text="Filtrar, por exemplo: adultos, futebol, 4K" FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                       Margin="37,0,0,0" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding Text, ElementName=CategoryFilterBox}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </DockPanel>
+                    <TextBlock FontSize="12" Foreground="{StaticResource MutedBrush}" Margin="2,0,0,8"
+                               Text="Os botões valem para as categorias que aparecem no filtro.">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Text, ElementName=CategoryFilterBox}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+
+                <Border CornerRadius="12" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                        Padding="6">
+                    <Grid>
+                        <ListBox x:Name="CategoryRowsList" ItemsSource="{Binding CategoryRows}" Background="Transparent" BorderThickness="0"
+                                 ItemContainerStyle="{StaticResource PlainListItem}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:CategoryToggle}">
+                                    <CheckBox Style="{StaticResource CategoryRowCheck}" IsChecked="{Binding IsShown}" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420"
+                                    Visibility="{Binding CategoriesEmptyText, Converter={StaticResource NotNullToVisible}}">
+                            <TextBlock Text="{Binding CategoriesEmptyText}" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap"
+                                       TextAlignment="Center" />
+                            <Button Style="{StaticResource PrimaryButton}" Content="Baixar a lista agora" HorizontalAlignment="Center"
+                                    Margin="0,16,0,0" Command="{Binding DownloadCategoriesCommand}"
+                                    Visibility="{Binding CanDownloadCategories, Converter={StaticResource BoolToVisible}}" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </DockPanel>
+
+            <!-- ================= Conta ================= -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisible}, ConverterParameter=Conta}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="Conta" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource PageIntro}" Text="A conta do provedor aberta neste computador." />
+
+                    <Border Style="{StaticResource SettingCard}" Margin="0,12,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Servidor" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Server, Mode=OneWay}" Style="{StaticResource InfoValue}" />
+                            <TextBlock Grid.Row="1" Text="Usuário" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Username, Mode=OneWay}" Style="{StaticResource InfoValue}" />
+                            <TextBlock Grid.Row="2" Text="Situação" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding AccountStatus, Mode=OneWay}" Style="{StaticResource InfoValue}" />
+                            <TextBlock Grid.Row="3" Text="Vencimento" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Expires, Mode=OneWay}" Style="{StaticResource InfoValue}" />
+                            <TextBlock Grid.Row="4" Text="Telas" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding Screens, Mode=OneWay}" Style="{StaticResource InfoValue}" />
+                            <TextBlock Grid.Row="5" Text="Formatos" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Formats, Mode=OneWay}" Style="{StaticResource InfoValue}" />
+                            <TextBlock Grid.Row="6" Text="Lista de canais" Style="{StaticResource InfoLabel}" />
+                            <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding ListInfo, Mode=OneWay}" Style="{StaticResource InfoValue}" />
+                        </Grid>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TwoStepButton}" DataContext="{Binding Logout}"
+                                    Margin="20,0,0,0" VerticalAlignment="Center" />
+                            <StackPanel>
+                                <TextBlock Text="Sair da conta" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}"
+                                           Text="Esquece o login salvo neste computador. Favoritos, últimos assistidos e o ponto onde cada filme parou ficam guardados para quando você entrar de novo." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= Dados e histórico ================= -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisible}, ConverterParameter=Dados}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="Dados e histórico" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource PageIntro}" Text="O que o app guarda neste computador." />
+
+                    <TextBlock Text="HISTÓRICO" Style="{StaticResource SettingGroupLabel}" />
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TwoStepButton}" DataContext="{Binding ClearRecents}"
+                                    Margin="20,0,0,0" VerticalAlignment="Center" />
+                            <StackPanel>
+                                <TextBlock Text="Últimos assistidos" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}" Text="{Binding RecentsText}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource TwoStepButton}" DataContext="{Binding ClearProgress}"
+                                    Margin="20,0,0,0" VerticalAlignment="Center" />
+                            <StackPanel>
+                                <TextBlock Text="Progresso de filmes e séries" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}"
+                                           Text="Apagar esvazia o Continuar assistindo e esquece onde cada filme e episódio parou e quais episódios foram vistos." />
+                                <TextBlock Style="{StaticResource SettingHint}" Text="{Binding ProgressText}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Text="IMAGENS" Style="{StaticResource SettingGroupLabel}" />
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Limpar" MinWidth="96" Margin="20,0,0,0"
+                                    VerticalAlignment="Center" Command="{Binding ClearPostersCommand}" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SettingTitle}">
+                                    <Run Text="Capas de filmes e séries" /><Run Text="  ·  " Foreground="{StaticResource MutedBrush}" /><Run Text="{Binding PostersSize, Mode=OneWay}" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource SettingHint}" Text="Ficam guardadas para a grade abrir rápido. Limpas, elas são baixadas de novo quando aparecem." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Limpar" MinWidth="96" Margin="20,0,0,0"
+                                    VerticalAlignment="Center" Command="{Binding ClearLogosCommand}" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource SettingTitle}">
+                                    <Run Text="Logos dos canais" /><Run Text="  ·  " Foreground="{StaticResource MutedBrush}" /><Run Text="{Binding LogosSize, Mode=OneWay}" Foreground="{StaticResource MutedBrush}" FontWeight="Normal" />
+                                </TextBlock>
+                                <TextBlock Style="{StaticResource SettingHint}" Text="Limpar também tenta de novo os logos que não tinham carregado." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <TextBlock Text="PASTAS" Style="{StaticResource SettingGroupLabel}" />
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Abrir" MinWidth="96" Margin="20,0,0,0"
+                                    VerticalAlignment="Center" Command="{Binding OpenDataFolderCommand}" />
+                            <StackPanel>
+                                <TextBlock Text="Pasta do app" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}" Text="{Binding DataFolder, Mode=OneWay}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource SettingCard}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Style="{StaticResource GhostButton}" Content="Abrir" MinWidth="96" Margin="20,0,0,0"
+                                    VerticalAlignment="Center" Command="{Binding OpenLogsCommand}" />
+                            <StackPanel>
+                                <TextBlock Text="Registro de uso (log)" Style="{StaticResource SettingTitle}" />
+                                <TextBlock Style="{StaticResource SettingHint}"
+                                           Text="Ajuda a descobrir o que deu errado. Ele nunca tem a senha, mas tem o endereço do provedor e nomes de canais: apague isso antes de mandar para alguém." />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= Atalhos ================= -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisible}, ConverterParameter=Atalhos}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <TextBlock Text="Atalhos do teclado" Style="{StaticResource PageTitle}" />
+                    <TextBlock Style="{StaticResource PageIntro}" Text="Valem na janela principal, fora das caixas de texto." />
+                    <Border Style="{StaticResource SettingCard}" Margin="0,12,0,0" Padding="20,8" HorizontalAlignment="Stretch">
+                        <ItemsControl ItemsSource="{Binding Shortcuts}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ShortcutRow}">
+                                    <Grid Margin="0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="190" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <ItemsControl ItemsSource="{Binding Keys}" Focusable="False" VerticalAlignment="Center">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Style="{StaticResource KeyCap}">
+                                                        <TextBlock Text="{Binding}" FontSize="12.5" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Grid.Column="1" Text="{Binding What}" FontSize="13.5" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Where}" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
+                                                   Margin="16,0,0,0" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ================= Sobre ================= -->
+            <ScrollViewer Grid.Row="1" Style="{StaticResource PageScroll}"
+                          Visibility="{Binding Page, Converter={StaticResource EqualsToVisible}, ConverterParameter=Sobre}">
+                <StackPanel Style="{StaticResource PageBody}">
+                    <StackPanel Orientation="Horizontal" Margin="0,4,0,18">
+                        <Image Source="{StaticResource SinalTileImage}" Width="64" Height="64" />
+                        <StackPanel Margin="18,0,0,0" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="24">
+                                <Run Text="Sinal" FontWeight="SemiBold" /><Run Text=" IPTV Player" Foreground="{StaticResource MutedBrush}" />
+                            </TextBlock>
+                            <TextBlock FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="0,4,0,0">
+                                <Run Text="{Binding VersionText, Mode=OneWay}" /><Run Text="  ·  código aberto, licença GPL-3.0" />
+                            </TextBlock>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Border Style="{StaticResource SettingCard}">
+                        <StackPanel>
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{Binding UpdateButtonText}" Command="{Binding UpdateButtonCommand}"
+                                        IsEnabled="{Binding CanUseUpdateButton}" Margin="20,0,0,0" VerticalAlignment="Center">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasUpdate}" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource SinalAccentBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource SinalAccentBrush}" />
+                                                    <Setter Property="Foreground" Value="White" />
+                                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <StackPanel>
+                                    <TextBlock Text="Versões novas" Style="{StaticResource SettingTitle}" />
+                                    <TextBlock Style="{StaticResource SettingHint}" Text="{Binding UpdateStatus}" />
+                                </StackPanel>
+                            </DockPanel>
+                            <Border Height="1" Background="{StaticResource LineBrush}" Margin="0,16" />
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource SinalSwitch}" Margin="20,0,0,0"
+                                          IsChecked="{Binding CheckForUpdates}" AutomationProperties.Name="Procurar ao abrir o app" />
+                                <StackPanel>
+                                    <TextBlock Text="Procurar ao abrir o app" FontSize="13.5" />
+                                    <TextBlock Style="{StaticResource SettingHint}"
+                                               Text="Uma vez por dia o app pergunta ao GitHub qual é a versão mais nova. Nada sobre você, sua conta ou seus canais é enviado." />
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource SettingCard}">
+                        <StackPanel>
+                            <TextBlock Text="Projeto" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Style="{StaticResource SettingHint}"
+                                       Text="O código, as versões e o lugar para relatar problemas ou sugerir melhorias ficam no GitHub." />
+                            <WrapPanel Margin="0,14,0,0">
+                                <Button Style="{StaticResource GhostButton}" Content="Página do projeto" Command="{Binding OpenProjectCommand}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource GhostButton}" Content="Relatar um problema" Command="{Binding OpenIssuesCommand}" Margin="0,0,8,0" />
+                                <Button Style="{StaticResource GhostButton}" Content="Licenças" Command="{Binding OpenLicensesCommand}" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Style="{StaticResource SettingHint}" Margin="4,8,0,0"
+                               Text="O vídeo é tocado pelo motor do VLC (LibVLC), da VideoLAN. Este app não tem canais nem listas: ele só abre a conta que você já tem no seu provedor." />
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

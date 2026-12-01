@@ -37,6 +37,19 @@ public sealed class Profile
 
     public const int MaxWatching = 600;
 
+    /// <summary>Categories hidden in Configurações (ids of the provider), for live channels, movies and series.</summary>
+    public List<string> HiddenLiveCategories { get; set; } = [];
+    public List<string> HiddenMovieCategories { get; set; } = [];
+    public List<string> HiddenSeriesCategories { get; set; } = [];
+
+    /// <summary>
+    /// Minutes added to every time of this account's guide (see <see cref="Epg.TvGuide.Shift"/>). It belongs
+    /// to the account because it corrects the provider's guide.
+    /// </summary>
+    public int GuideShiftMinutes { get; set; }
+
+    public const int MaxGuideShiftMinutes = 12 * 60;
+
     public Vod.WatchState? Progress(string key) => Watching.GetValueOrDefault(key);
 
     public void SetProgress(string key, Vod.WatchState state)
@@ -112,7 +125,20 @@ public sealed class ProfileStore(string filePath)
         if (!File.Exists(FilePath)) return new Profile();
         try
         {
-            return JsonSerializer.Deserialize<Profile>(File.ReadAllBytes(FilePath), Json) ?? new Profile();
+            var profile = JsonSerializer.Deserialize<Profile>(JsonBytes.WithoutBom(File.ReadAllBytes(FilePath)), Json) ?? new Profile();
+            // Saved by an older version, or edited by hand: lists that came as null, a shift out of range.
+            profile.Favorites ??= [];
+            profile.Recents ??= [];
+            profile.Formats ??= [];
+            profile.AudioTracks ??= [];
+            profile.FavoriteMovies ??= [];
+            profile.FavoriteSeries ??= [];
+            profile.Watching ??= [];
+            profile.HiddenLiveCategories ??= [];
+            profile.HiddenMovieCategories ??= [];
+            profile.HiddenSeriesCategories ??= [];
+            profile.GuideShiftMinutes = Math.Clamp(profile.GuideShiftMinutes, -Profile.MaxGuideShiftMinutes, Profile.MaxGuideShiftMinutes);
+            return profile;
         }
         catch (Exception e) when (e is JsonException or IOException)
         {

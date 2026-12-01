@@ -9,6 +9,7 @@ using System.Windows.Threading;
 using IptvPlayer.App.ViewModels;
 using IptvPlayer.App.Views;
 using IptvPlayer.Core;
+using IptvPlayer.Core.Settings;
 using IptvPlayer.Core.Vod;
 
 namespace IptvPlayer.App.Services;
@@ -49,6 +50,15 @@ internal sealed class AutoTest(MainWindow window, MainViewModel main, PlayerServ
             Report($"tela principal montada · maior parada na abertura: {_worstStallMs} ms");
             _worstStallMs = 0;
             _worstStep = "";
+            var s = browser.Env.Settings.Current;
+            Report($"configurações ao abrir: memória {s.BufferMs} ms · decodificação {(s.HardwareDecoding ? "placa" : "processador")} · " +
+                   $"som {s.AudioOutput} · último canal ao abrir {(s.PlayLastChannelOnStart ? "sim" : "não")}");
+            if (browser.NowPlaying is { } auto)
+            {
+                await WaitUntil(() => browser.Look is PlayerLook.Live or PlayerLook.Problem, 20);
+                Report($"ao abrir: o último canal assistido abriu sozinho: {auto.Name} · {browser.Look} · {browser.StatusText}");
+                Capture("0-ultimo-canal.png");
+            }
 
             if (!await WaitUntil(() => browser.Categories.Count > 2 || browser.CategoriesMessage is not null, 60))
             {
@@ -94,6 +104,7 @@ internal sealed class AutoTest(MainWindow window, MainViewModel main, PlayerServ
                 await Task.Delay(500);
                 Report($"de volta ao vivo: seção {browser.Section} · player {browser.Look} · {browser.StatusText}");
             }
+            if (options.Settings) await SettingsTestAsync(browser);
 
             if (options.CloseWhilePlaying)
             {
@@ -420,6 +431,268 @@ internal sealed class AutoTest(MainWindow window, MainViewModel main, PlayerServ
         Report($"saiu da tela cheia ({(leftByDoubleClick ? "pelo clique duplo" : "o clique duplo NÃO tirou")}): " +
                $"janela {window.WindowState}/{window.WindowStyle} {window.ActualWidth:0}×{window.ActualHeight:0}");
         Capture("9-de-volta.png");
+    }
+
+    // ---- Configurações ---------------------------------------------------------------------------
+
+    /// <summary>
+    /// Configurações: a picture of every page, and each choice reaching where it matters: buffer and
+    /// decoding in VLC's options, the audio language and the subtitles really picked, the guide correction
+    /// on what is on now, a hidden category (side list, link and search), the history, the next episode
+    /// turned off, and the new-version notice (from the fake GitHub of the test panel).
+    /// </summary>
+    private async Task SettingsTestAsync(BrowserViewModel browser)
+    {
+        if (FindChild<BrowserView>(window) is not { } view) return;
+        _step = "configurações";
+        var settings = browser.Env.Settings;
+        if (browser.IsVodSection) await browser.ShowSectionCommand.ExecuteAsync(AppSection.Live);
+        browser.SearchText = "";
+        if (browser.Categories.FirstOrDefault(c => !c.IsSpecial) is { } first) browser.SelectedCategory = first;
+        await Task.Delay(400);
+
+        var sw = Stopwatch.StartNew();
+        view.OpenSettings(SettingsPage.Reproducao);
+        await WaitUntil(() => view.SettingsWindowForTest is { IsLoaded: true }, 5);
+        if (view.SettingsWindowForTest is not { } win)
+        {
+            Report("configurações: a janela NÃO abriu");
+            return;
+        }
+        var vm = win.ViewModel;
+        Report($"configurações: abriu em {sw.ElapsedMilliseconds} ms · {win.ActualWidth:0}×{win.ActualHeight:0} · " +
+               $"páginas: {string.Join(", ", vm.Pages.Select(p => p.Name))}");
+        foreach (var page in vm.Pages)
+        {
+            vm.ShowPage(page.Page);
+            await Task.Delay(page.Page is SettingsPage.Dados or SettingsPage.Categorias ? 1000 : 450);
+            CaptureWindow(win, $"13-config-{page.Page.ToString().ToLowerInvariant()}.png");
+        }
+        Report($"    conta: {vm.Server} · {vm.Username} · {vm.AccountStatus} · {vm.Expires} · telas {vm.Screens} · formatos {vm.Formats} · {vm.ListInfo}");
+        Report($"    dados: capas {vm.PostersSize} · logos {vm.LogosSize} · {vm.RecentsText} · {vm.ProgressText}");
+        Report($"    atalhos: {vm.Shortcuts.Count} · sobre: {vm.VersionText} · {vm.UpdateStatus}");
+
+        // Buffer and decoding: VLC gets them with the next channel, which still plays (on the processor).
+        vm.ShowPage(SettingsPage.Reproducao);
+        Pick(vm.Buffer, 5000);
+        Pick(vm.Decoding, false);
+        Report($"    escolhido: memória {settings.Current.BufferMs} ms · decodificação {(settings.Current.HardwareDecoding ? "placa" : "processador")} · " +
+               $"salvo no disco: {File.Exists(browser.Env.Paths.SettingsFile) && File.ReadAllText(browser.Env.Paths.SettingsFile).Contains("\"bufferMs\": 5000")}");
+        await PlayLiveAsync(browser, 101, "canal com memória de 5 s e processador");
+        await Task.Delay(3000); // pictures decoded on the processor really reach the screen
+        Report($"    opções do VLC: {string.Join(' ', player.LastMediaOptions)}");
+        Report($"    {await player.StatisticsAsync()}");
+        Pick(vm.Buffer, 2000);
+        Pick(vm.Decoding, true);
+
+        // Audio language: English on the channel with Portuguese and English; then Portuguese.
+        foreach (var language in new[] { "en", "pt" })
+        {
+            Pick(vm.AudioLanguage, language);
+            await PlayLiveAsync(browser, 108, $"áudio '{language}'");
+            await Task.Delay(1500);
+            var audio = await browser.GetAudioChoicesAsync();
+            Report($"    faixas: {string.Join(" | ", audio.Select(a => (a.IsCurrent ? "*" : "") + a.Label))} · opções {string.Join(' ', player.LastMediaOptions)}");
+        }
+        Pick(vm.AudioLanguage, "");
+
+        // The guide correction: what is on now moves with it.
+        await PlayLiveAsync(browser, 101, "canal para o guia");
+        await WaitUntil(() => browser.ProgrammeMessage != "Buscando a programação…", 10);
+        vm.ShowPage(SettingsPage.Guia);
+        var before = $"{browser.ProgrammeTime} {browser.ProgrammeTitle}";
+        vm.ShiftLaterCommand.Execute(null);
+        vm.ShiftLaterCommand.Execute(null);
+        await Task.Delay(500);
+        Report($"    guia: antes '{before}' · com {vm.GuideShiftText}: '{browser.ProgrammeTime} {browser.ProgrammeTitle}' · " +
+               $"guia carregado {(browser.Guide is { } g ? $"com ajuste de {g.Shift.TotalMinutes:0} min" : "nenhum")}");
+        Report($"    linha de conferência: {vm.GuidePreview}");
+        CaptureWindow(win, "13-config-guia-ajustado.png");
+        vm.ResetShiftCommand.Execute(null);
+        await Task.Delay(300);
+        Report($"    zerado: {vm.GuideShiftText} · '{browser.ProgrammeTime} {browser.ProgrammeTitle}'");
+
+        // A hidden category leaves the side list and the search; the link under the list brings it back.
+        vm.ShowPage(SettingsPage.Categorias);
+        Pick(vm.CategorySection, AppSection.Live);
+        await WaitUntil(() => vm.CategoryRows.Count > 0, 5);
+        var many = vm.CategoryRows.FirstOrDefault(r => r.Name.Contains("5000"));
+        var categoriesBefore = browser.Categories.Count;
+        if (many is not null)
+        {
+            many.IsShown = false;
+            await Task.Delay(400);
+            browser.SearchText = "volume";
+            await WaitUntil(() => browser.ChannelsTitle == "Busca", 5);
+            await Task.Delay(300);
+            Report($"    escondeu '{many.Name}': categorias {categoriesBefore} → {browser.Categories.Count} · link '{browser.HiddenLiveText}' ({browser.HiddenLiveCount}) · " +
+                   $"busca 'volume': {browser.ChannelsCount} · {vm.CategorySummary}");
+            browser.SearchText = "";
+            await WaitUntil(() => browser.ChannelsTitle != "Busca", 5);
+            Capture("13-categoria-escondida.png");
+            CaptureWindow(win, "13-config-categoria-escondida.png");
+            many.IsShown = true;
+            await Task.Delay(300);
+            Report($"    mostrou de novo: categorias {browser.Categories.Count} · escondidas {browser.HiddenLiveCount}");
+        }
+        vm.CategoryFilter = "teste";
+        await Task.Delay(200);
+        vm.HideAllCategoriesCommand.Execute(null);
+        Report($"    filtro 'teste' e esconder todas: {vm.CategorySummary} · na lista ao lado: {string.Join(", ", browser.Categories.Where(c => !c.IsSpecial).Select(c => c.Name))}");
+        vm.ShowAllCategoriesCommand.Execute(null);
+        vm.CategoryFilter = "";
+        Report($"    mostrar todas: {vm.CategorySummary}");
+        Pick(vm.CategorySection, AppSection.Movies);
+        await WaitUntil(() => vm.CategoriesEmptyText is not null || vm.CategoryRows.Any(r => r.CountText.Contains("filme")), 8);
+        Report($"    filmes: {vm.CategoryRows.Count} categorias · {vm.CategoriesEmptyText ?? vm.CategorySummary} · botão baixar: {vm.CanDownloadCategories}");
+        if (vm.CanDownloadCategories)
+        {
+            var download = Stopwatch.StartNew();
+            await vm.DownloadCategoriesCommand.ExecuteAsync(null);
+            await WaitUntil(() => vm.CategoryRows.Count > 0, 10);
+            Report($"    'Baixar a lista agora': {vm.CategoryRows.Count} categorias de filmes em {download.ElapsedMilliseconds} ms · {vm.CategorySummary}");
+            await Task.Delay(300);
+            CaptureWindow(win, "13-config-categorias-filmes.png");
+        }
+
+        // Subtitles on the movie (it has Portuguese subtitles), then off; the movie categories by right click.
+        var moviePage = await OpenVodSectionAsync(browser, AppSection.Movies, "13-filmes");
+        if (moviePage is not null && browser.VodCategories.FirstOrDefault(c => c.Name == "Comédia") is { } comedy)
+        {
+            browser.HideCategoryCommand.Execute(comedy);
+            await Task.Delay(400);
+            Report($"    escondeu 'Comédia' pelo menu: {browser.VodCategories.Count(c => !c.IsSpecial)} categorias · link '{browser.HiddenVodText}'");
+            Capture("13-filmes-categoria-escondida.png");
+            browser.SetCategoriesHidden(AppSection.Movies, [comedy.Id], hidden: false);
+        }
+        if (moviePage is not null && browser.VodCategories.FirstOrDefault(c => c.Name == "Ação") is { } action)
+        {
+            browser.SelectedVodCategory = action;
+            await Task.Delay(300);
+            if (browser.VodItems.FirstOrDefault(p => p.Id == 20001) is { } movie)
+            {
+                foreach (var subtitles in new[] { "pt", AppSettings.SubtitlesOff })
+                {
+                    Pick(vm.Subtitles, subtitles);
+                    await OpenDetailsAsync(browser, movie, null);
+                    browser.PlayDetailsCommand.Execute(null);
+                    if (await WaitPlayingAsync(browser, $"filme com legendas '{subtitles}'"))
+                    {
+                        await Task.Delay(2500);
+                        var subs = await browser.GetSubtitleChoicesAsync();
+                        Report($"    legendas: {string.Join(" | ", subs.Select(t => (t.IsCurrent ? "*" : "") + t.Label))} · opções {string.Join(' ', player.LastMediaOptions)}");
+                        if (subtitles == "pt") Capture("13-filme-legenda.png");
+                    }
+                    await browser.BackFromVodCommand.ExecuteAsync(null);
+                    await Task.Delay(500);
+                }
+            }
+        }
+        Pick(vm.Subtitles, "");
+
+        // Next episode turned off: the end of the episode goes back to the series page.
+        vm.AutoNextEpisode = false;
+        if (await OpenVodSectionAsync(browser, AppSection.Series, "13-series") is not null)
+        {
+            browser.SearchText = "a volta";
+            await WaitUntil(() => browser.VodTitle == "Busca", 5);
+            if (browser.VodItems.FirstOrDefault(p => p.Id == 30001) is { } series)
+            {
+                await OpenDetailsAsync(browser, series, null);
+                browser.PlayDetailsCommand.Execute(null);
+                if (await WaitPlayingAsync(browser, "episódio sem o próximo sozinho"))
+                {
+                    await Task.Delay(1500);
+                    var title = browser.VodNowTitle;
+                    await browser.SeekToAsync(Math.Max(0, browser.VodLengthMs - 4000));
+                    var back = await WaitUntil(() => !browser.IsVodPlaying, 25);
+                    Report($"    no fim do episódio '{title}': {(back ? $"voltou para a página da série ('{browser.Details?.Title}', botão '{browser.Details?.PlayLabel}')" : $"NÃO voltou ({browser.UpNextText ?? browser.StatusText})")}");
+                    Capture("13-serie-sem-proximo.png");
+                }
+            }
+            browser.SearchText = "";
+        }
+        vm.AutoNextEpisode = true;
+        await browser.ShowSectionCommand.ExecuteAsync(AppSection.Live);
+        await Task.Delay(400);
+
+        // History: two clicks to clear the recents.
+        vm.ShowPage(SettingsPage.Dados);
+        await Task.Delay(600);
+        var recents = browser.RecentsCount;
+        await vm.ClearRecents.ClickCommand.ExecuteAsync(null);
+        var armed = $"{vm.ClearRecents.IsArmed} '{vm.ClearRecents.Text}'";
+        await Task.Delay(300);
+        CaptureWindow(win, "13-config-dados-confirmar.png");
+        await vm.ClearRecents.ClickCommand.ExecuteAsync(null);
+        Report($"    últimos assistidos: {recents} → {browser.RecentsCount} · primeiro clique: {armed} · contagem na lista {browser.Recents.Count}");
+
+        // A new version, from the fake GitHub: Sobre, the dot on the account button and its menu.
+        if (browser.Env.Updates.IsEnabled)
+        {
+            vm.ShowPage(SettingsPage.Sobre);
+            await vm.UpdateButtonCommand.ExecuteAsync(null);
+            await WaitUntil(() => browser.Env.Updates.State is not UpdateState.Checking, 25);
+            Report($"    versão nova: {vm.UpdateStatus} · botão '{vm.UpdateButtonText}' · ponto azul na conta: {browser.HasUpdate}");
+            await Task.Delay(300);
+            CaptureWindow(win, "13-config-sobre-versao-nova.png");
+        }
+        else
+        {
+            Report("    versão nova: procura desligada (sem --atualizacoes)");
+        }
+
+        // Left on for the next opening of the self-test: the last channel plays by itself.
+        vm.PlayLastChannelOnStart = true;
+        if (browser.Categories.FirstOrDefault(c => !c.IsSpecial) is { } formats) browser.SelectedCategory = formats;
+        await Task.Delay(300);
+        await PlayLiveAsync(browser, 101, "último canal antes de fechar");
+        Report($"    deixado para a próxima abertura: último canal ao abrir = {settings.Current.PlayLastChannelOnStart}");
+
+        win.Close();
+        await Task.Delay(400);
+        Report($"configurações: fechou ({(view.SettingsWindowForTest is null ? "ok" : "AINDA ABERTA")}) · maior travada da tela até aqui: {_worstStallMs} ms (durante: {_worstStep})");
+
+        if (browser.HasUpdate)
+        {
+            view.OpenAccountMenu();
+            await Task.Delay(500);
+            if (view.LastMenu is { } menu)
+            {
+                Report($"    menu da conta: {string.Join(" | ", menu.Items.OfType<MenuItem>().Select(i => i.Header))}");
+                SaveElement(menu, "13-menu-versao-nova.png");
+                menu.IsOpen = false;
+            }
+        }
+    }
+
+    private static void Pick(ChoiceGroup group, object value)
+    {
+        if (group.Items.FirstOrDefault(i => Equals(i.Value, value)) is { } item) item.IsSelected = true;
+    }
+
+    /// <summary>Plays a channel of the open category by its id and waits until it is on air (or fails).</summary>
+    private async Task PlayLiveAsync(BrowserViewModel browser, long streamId, string what)
+    {
+        if (browser.Channels.FirstOrDefault(c => c.Channel.StreamId == streamId) is not { } item)
+        {
+            Report($"    {what}: canal {streamId} NÃO está na lista");
+            return;
+        }
+        var sw = Stopwatch.StartNew();
+        browser.SelectedChannel = item;
+        browser.PlayChannelCommand.Execute(item);
+        await Task.Delay(100);
+        await WaitUntil(() => ReferenceEquals(browser.NowPlaying, item) && browser.Look is PlayerLook.Live or PlayerLook.Problem, 25);
+        Report($"    {what}: {item.Name} · {browser.Look} em {sw.ElapsedMilliseconds} ms · {browser.MediaInfo}");
+    }
+
+    private void CaptureWindow(Window other, string name)
+    {
+        var start = _clock.ElapsedMilliseconds;
+        try { WindowCapture.SavePng(other, Path.Combine(dir, name)); }
+        catch (Exception e) { Report($"captura {name} falhou: {e.Message}"); }
+        _captures.Add((start, _clock.ElapsedMilliseconds));
     }
 
     // ---- Movies and series ---------------------------------------------------------------------

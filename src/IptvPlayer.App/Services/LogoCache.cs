@@ -207,6 +207,52 @@ public sealed class LogoCache
         catch (IOException) { }
     }
 
+    /// <summary>Bytes the pictures take on disk. Slow on big folders: call it off the UI thread.</summary>
+    public long DiskBytes()
+    {
+        try
+        {
+            return new DirectoryInfo(_dir).EnumerateFiles("*.img").Sum(f => f.Length);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    /// <summary>
+    /// Deletes the pictures saved on disk and forgets which ones failed, so those are tried again. The ones in
+    /// memory stay, so nothing on screen goes blank. Returns the bytes freed. Call it off the UI thread.
+    /// </summary>
+    public long ClearDisk()
+    {
+        long freed = 0;
+        try
+        {
+            foreach (var file in new DirectoryInfo(_dir).EnumerateFiles())
+            {
+                if (file.Extension is not (".img" or ".falha" or ".tmp")) continue;
+                try
+                {
+                    var length = file.Extension == ".img" ? file.Length : 0;
+                    file.Delete();
+                    freed += length;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // In use by a download right now: it goes next time.
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn("Não consegui limpar a pasta de imagens", e);
+        }
+        _failed.Clear();
+        Log.Info($"Imagens apagadas de {_dir}: {freed / 1048576.0:0.0} MB");
+        return freed;
+    }
+
     /// <summary>Keeps the disk cache under its limit by dropping the least recently written files.</summary>
     private void TrimDisk()
     {

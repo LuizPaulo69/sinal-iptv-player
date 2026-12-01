@@ -17,6 +17,10 @@ ao vivo com guia de programação, e filmes e séries com "continuar de onde par
 |---|---|---|---|
 | ![Grade de filmes](docs/telas/filmes.png) | ![Página de um filme com "Continuar de"](docs/telas/filme.png) | ![Página de uma série com episódios](docs/telas/serie.png) | ![Player de filmes com barra de tempo](docs/telas/player.png) |
 
+| Configurações | Categorias escondidas |
+|---|---|
+| ![Configurações de reprodução: memória, decodificação, som e idiomas](docs/telas/configuracoes.png) | ![Escolha das categorias que aparecem](docs/telas/categorias.png) |
+
 <sub>As imagens usam o painel de teste do projeto: canais, filmes e capas inventados.</sub>
 
 ## Baixar
@@ -58,13 +62,25 @@ Na página de [**versões**](https://github.com/LuizPaulo69/sinal-iptv-player/re
 - No fim de um episódio, o próximo começa sozinho (com contagem e o botão **Assistir agora**).
 - Player com barra de tempo, pausar, voltar 10 s e avançar 30 s. Se a conexão cai, reabre no mesmo ponto.
 
+**Configurações** (no menu da conta, ou Ctrl+,)
+
+- **Reprodução:** quanto o app junta antes de tocar (de 1 a 10 s, para internet instável), decodificação
+  pela placa de vídeo ou pelo processador, saída de som, idioma preferido do áudio e das legendas, abrir no
+  último canal e o próximo episódio sozinho.
+- **Guia:** ajuste do horário, de meia em meia hora, para provedores que mandam a programação adiantada ou
+  atrasada.
+- **Categorias:** esconda as categorias que você não quer ver, de canais, filmes e séries. Elas saem da
+  lista e da busca. Também dá para esconder pelo clique direito na categoria.
+- **Conta**, **Dados e histórico** (apagar os últimos assistidos e o progresso, limpar as imagens guardadas),
+  **Atalhos** e **Sobre** (versão nova).
+
 ## Como usar
 
 1. Abra o Sinal e preencha **servidor**, **usuário** e **senha** da sua conta Xtream. Se o provedor mandou um
    link M3U (`http://…/get.php?username=…&password=…`), cole o link no campo **Servidor**: o app preenche o resto.
 2. Marque **Lembrar neste computador** para não digitar de novo.
-3. Use as abas **Ao vivo**, **Filmes** e **Séries** no topo. A sua conta, os atalhos e a versão do Sinal ficam
-   no botão de pessoa, no canto de cima.
+3. Use as abas **Ao vivo**, **Filmes** e **Séries** no topo. A sua conta, as configurações, os atalhos e a versão
+   do Sinal ficam no botão de pessoa, no canto de cima.
 
 | Tecla | O que faz |
 |---|---|
@@ -77,14 +93,17 @@ Na página de [**versões**](https://github.com/LuizPaulo69/sinal-iptv-player/re
 | ← → | Filmes e séries: voltar ou avançar 10 s |
 | N | Séries: próximo episódio |
 | Esc | Sai da tela cheia; sem tela cheia, volta do filme para a página dele, e da página para as capas |
+| Ctrl+, | Configurações |
 
 > Se a sua conta permite só **1 tela por vez** (aparece no menu da conta), feche outros players antes:
 > dois assistindo juntos fazem o servidor recusar um deles.
 
 ## Privacidade
 
-- O Sinal só se conecta ao servidor do seu provedor e aos endereços de imagem que ele indicar (logos e
-  capas). Não há telemetria, propaganda nem conta no Sinal. O trailer só abre no navegador quando você clica.
+- O Sinal se conecta ao servidor do seu provedor e aos endereços de imagem que ele indicar (logos e capas).
+  Não há telemetria, propaganda nem conta no Sinal. O trailer só abre no navegador quando você clica.
+- Uma vez por dia, ao abrir, o Sinal pergunta ao GitHub qual é a versão mais nova (só isso: nada sobre você,
+  a sua conta ou os seus canais vai junto). Dá para desligar em **Configurações → Sobre**.
 - O login só fica salvo se você marcar **Lembrar neste computador**. Ele é criptografado pelo Windows (DPAPI)
   para o seu usuário. **Sair da conta** apaga o login.
 - Tudo fica em `%LOCALAPPDATA%\IptvPlayer`:
@@ -92,8 +111,9 @@ Na página de [**versões**](https://github.com/LuizPaulo69/sinal-iptv-player/re
   | Arquivo | O que é |
   |---|---|
   | `conta.dat` | Login salvo (criptografado). |
+  | `configuracoes.json` | As configurações que valem para o app todo. |
   | `contas\<código>\lista.json`, `filmes.json`, `series.json` | As últimas listas baixadas da conta. |
-  | `contas\<código>\perfil.json` | Favoritos, últimos assistidos, onde você parou, faixas de áudio e volume. |
+  | `contas\<código>\perfil.json` | Favoritos, últimos assistidos, onde você parou, faixas de áudio, volume, categorias escondidas e o ajuste do guia. |
   | `contas\<código>\guia\` | O guia de programação compacto. |
   | `logos\`, `capas\` | Imagens já baixadas (com limite de tamanho; as mais antigas saem primeiro). |
   | `logs\` | Registro de cada dia, guardado por 7 dias. |
@@ -107,11 +127,12 @@ Na página de [**versões**](https://github.com/LuizPaulo69/sinal-iptv-player/re
 
 Abra uma [issue](https://github.com/LuizPaulo69/sinal-iptv-player/issues). Inclua:
 
-- a versão do Sinal (no menu da conta) e a versão do Windows;
+- a versão do Sinal (no menu da conta, ou em **Configurações → Sobre**) e a versão do Windows;
 - o que aconteceu e o que você esperava.
 
 **Nunca poste o seu usuário, a sua senha ou o link M3U.** O log de cada dia fica em
-`%LOCALAPPDATA%\IptvPlayer\logs`; antes de enviar, tire dele o endereço do provedor.
+`%LOCALAPPDATA%\IptvPlayer\logs` (**Configurações → Dados e histórico → Registro de uso**); antes de enviar,
+tire dele o endereço do provedor.
 
 ## Desenvolvimento
 
@@ -139,7 +160,8 @@ VLC é marca do VideoLAN; este projeto não tem ligação com o VideoLAN.
 Sinal IPTV Player is a free, open-source IPTV player for Windows 10/11 (64-bit) for **Xtream Codes**
 accounts. It plays streams with the VLC engine (LibVLCSharp), so it handles H.265/HEVC, AC3, MPEG-TS and other
 formats that browser-based players often reject. It has live TV with an EPG, plus movies and series with
-resume. The interface is in Brazilian Portuguese.
+resume, and settings for buffering, hardware decoding, preferred audio and subtitle languages, EPG time shift
+and hidden categories. The interface is in Brazilian Portuguese.
 
 Download the installer or the zip from [Releases](https://github.com/LuizPaulo69/sinal-iptv-player/releases/latest).
 It does not include any channels or playlists: use it with an IPTV service you are entitled to watch.

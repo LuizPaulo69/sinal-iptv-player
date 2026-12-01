@@ -306,7 +306,8 @@ public sealed partial class BrowserViewModel
         _vodTimer.Stop();
         SaveVodProgress(finished: true);
         Log.Info($"Terminou: {_vod?.Title}");
-        if (_nextEpisode is not null && _vodSeries is not null)
+        // Without the automatic next episode, it goes back to the series page, where "Assistir" is the next one.
+        if (_nextEpisode is not null && _vodSeries is not null && Env.Settings.Current.AutoNextEpisode)
         {
             _countdown = NextEpisodeCountdown;
             UpNextText = $"Próximo episódio em {_countdown} s";

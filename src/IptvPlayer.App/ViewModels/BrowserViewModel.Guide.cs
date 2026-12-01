@@ -173,9 +173,12 @@ public sealed partial class BrowserViewModel
         }
     }
 
+    /// <summary>The correction the user set for this account's guide (Configurações → Guia).</summary>
+    private TimeSpan GuideShift => TimeSpan.FromMinutes(_profile.GuideShiftMinutes);
+
     private void ApplyGuide(TvGuide guide)
     {
-        _guide = guide;
+        _guide = guide.WithShift(GuideShift);
         OnPropertyChanged(nameof(Guide));
         ApplyGuideTo(Channels);
         _ = LoadPlayingGuideAsync(NowPlaying); // the channel on the player may be in the guide now
@@ -263,6 +266,7 @@ public sealed partial class BrowserViewModel
             list = [];
         }
 
+        list = Schedule.Shifted(list, GuideShift); // the correction in force now, also if it changed meanwhile
         _panelGuides[id] = (now, list);
         if (cts.IsCancellationRequested || NowPlaying?.Channel.StreamId != id) return;
         SetPlayingProgrammes(list);

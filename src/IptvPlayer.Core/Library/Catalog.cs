@@ -89,6 +89,29 @@ public sealed class Catalog
     public IReadOnlyList<LiveChannel> Search(string? query, int max = 1000) =>
         _names.Search(query, max).Select(i => Channels[i]).ToList();
 
+    /// <summary>The same, leaving out channels that only sit in <paramref name="hidden"/> categories.</summary>
+    public IReadOnlyList<LiveChannel> Search(string? query, int max, IReadOnlySet<string> hidden) =>
+        hidden.Count == 0
+            ? Search(query, max)
+            : _names.Search(query, int.MaxValue).Select(i => Channels[i]).Where(c => IsShown(c, hidden)).Take(max).ToList();
+
+    /// <summary>
+    /// False when every category the channel sits in was hidden by the user. A channel in a hidden and in
+    /// a visible category still shows up.
+    /// </summary>
+    public bool IsShown(LiveChannel channel, IReadOnlySet<string> hidden)
+    {
+        if (hidden.Count == 0) return true;
+        var placed = false;
+        foreach (var cat in channel.ExtraCategoryIds.Prepend(channel.CategoryId))
+        {
+            if (!_categoryNames.ContainsKey(cat) || cat == OrphanCategoryId) continue;
+            if (!hidden.Contains(cat)) return true;
+            placed = true;
+        }
+        return !placed && !hidden.Contains(OrphanCategoryId);
+    }
+
     private static ulong ComputeFingerprint(IReadOnlyList<LiveCategory> categories, IReadOnlyList<LiveChannel> channels)
     {
         // FNV-1a over the fields that end up on screen.

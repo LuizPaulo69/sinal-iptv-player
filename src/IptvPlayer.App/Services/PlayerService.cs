@@ -1,5 +1,6 @@
 using System.Windows.Threading;
 using IptvPlayer.Core;
+using IptvPlayer.Core.Settings;
 using LibVLCSharp.Shared;
 
 namespace IptvPlayer.App.Services;
@@ -24,12 +25,10 @@ public enum PlayerState
 /// </summary>
 public sealed class PlayerService
 {
-    // How much of the stream VLC holds before showing it. More rides out network hiccups, less makes
-    // zapping faster. VLC's own default is 1000 ms; IPTV servers are often bursty, so a bit more.
-    private const int NetworkCachingMs = 2000;
     private const int MaxVlcLogLinesPerChannel = 40;
 
     private readonly Dispatcher _ui;
+    private readonly AppSettings _settings;
     private readonly LibVLC _libVlc;
     private readonly SemaphoreSlim _queue = new(1, 1);
     private int _request;          // bumped by every Play/Stop; a queued command that is no longer the latest is skipped
@@ -65,17 +64,15 @@ public sealed class PlayerService
 
     public bool IsShutDown => _disposed;
 
-    public PlayerService(Dispatcher ui)
+    /// <param name="settings">Read at every <see cref="Play"/> (buffer, decoding, languages); the sound output only here.</param>
+    public PlayerService(Dispatcher ui, AppSettings settings)
     {
         _ui = ui;
-        string[] options =
-        [
-            "--no-video-title-show",
-            "--no-snapshot-preview",
-            // VLC's default Windows audio output (WASAPI) takes 650-850 ms to close when switching
-            // channels; DirectSound closes in about 100 ms, so zapping is that much faster.
-            "--aout=directsound",
-        ];
+        _settings = settings;
+        string[] options = ["--no-video-title-show", "--no-snapshot-preview"];
+        // VLC's default Windows audio output (WASAPI) takes 650-850 ms to close when switching
+        // channels; DirectSound closes in about 100 ms, so zapping is that much faster.
+        if (settings.AudioOutput == AppSettings.DirectSound) options = [.. options, "--aout=directsound"];
         // Diagnostics only: extra VLC switches, e.g. IPTVPLAYER_VLC_ARGS="--aout=directsound".
         var extra = Environment.GetEnvironmentVariable("IPTVPLAYER_VLC_ARGS");
         if (!string.IsNullOrWhiteSpace(extra)) options = [.. options, .. extra.Split(' ', StringSplitOptions.RemoveEmptyEntries)];
@@ -105,8 +102,11 @@ public sealed class PlayerService
         };
         MediaPlayer.LengthChanged += (_, e) => Interlocked.Exchange(ref _lengthMs, e.Length);
 
-        Log.Info($"VLC {_libVlc.Version} pronto");
+        Log.Info($"VLC {_libVlc.Version} pronto (som: {(settings.AudioOutput == AppSettings.DirectSound ? "DirectSound" : "padrão do Windows")})");
     }
+
+    /// <summary>The VLC options of the last stream opened (self-test).</summary>
+    public IReadOnlyList<string> LastMediaOptions { get; private set; } = [];
 
     public int Volume
     {
@@ -144,6 +144,11 @@ public sealed class PlayerService
     {
         Interlocked.Increment(ref _playCount);
         var request = Interlocked.Increment(ref _request);
+        // Read here, on the UI thread, where the settings change: what the user chose when asking.
+        var options = new List<string>(_settings.MediaOptions()) { ":http-reconnect" };
+        if (startSeconds is > 0)
+            options.Add(":start-time=" + startSeconds.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
+        LastMediaOptions = options;
         _ = RunAsync(request, () =>
         {
             if (!HasVideoSurface) Log.Warn("A área de vídeo ainda não estava pronta ao abrir o canal");
@@ -162,11 +167,8 @@ public sealed class PlayerService
             Interlocked.Exchange(ref _vlcLogLines, 0);
             Interlocked.Exchange(ref _timeMs, startSeconds is > 0 ? (long)(startSeconds.Value * 1000) : 0);
             Interlocked.Exchange(ref _lengthMs, 0);
-            Log.Info($"Abrindo {url}{(startSeconds is > 0 ? $" a partir de {startSeconds:0} s" : "")} (o anterior levou {stopMs} ms para fechar)");
+            Log.Info($"Abrindo {url}{(startSeconds is > 0 ? $" a partir de {startSeconds:0} s" : "")} (o anterior levou {stopMs} ms para fechar) · {string.Join(' ', options)}");
 
-            var options = new List<string> { $":network-caching={NetworkCachingMs}", ":http-reconnect" };
-            if (startSeconds is > 0)
-                options.Add(":start-time=" + startSeconds.Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture));
             using var media = new Media(_libVlc, url, FromType.FromLocation, [.. options]);
             if (!MediaPlayer.Play(media)) Raise(PlayerState.Error, null);
         });

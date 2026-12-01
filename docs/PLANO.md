@@ -50,8 +50,10 @@ quando o autor mandar.
 4. **Filmes e séries.** O catálogo de VOD do Xtream: capa, sinopse, temporadas, episódios e
    "continuar de onde parei". Entrou também: busca, favoritos e "Continuar assistindo" de filmes e séries,
    o próximo episódio sozinho no fim de cada episódio, e o trailer (abre no navegador).
-5. **Acabamento.** Tela de configurações. O atalho na área de trabalho e o programa que abre com dois
-   cliques vieram antes, com o instalador da versão 0.4.0.
+5. **Acabamento.** Tela de configurações: memória antes de tocar (o buffer), decodificação, saída de som,
+   idioma do áudio e das legendas, abrir no último canal, próximo episódio sozinho, ajuste do horário do
+   guia, categorias escondidas, dados da conta, histórico, atalhos e o aviso de versão nova. O atalho na área
+   de trabalho e o programa que abre com dois cliques vieram antes, com o instalador da versão 0.4.0.
 
 ## Situação
 
@@ -64,7 +66,7 @@ As etapas 1 a 4 foram feitas num repositório privado. O histórico público com
 | 3. Guia e cara nova | Concluída em 28/11/2026 (versões 0.3.0 e 0.3.1). Identidade: direção A, nome "Sinal IPTV Player" |
 | 4. Filmes e séries | Concluída em 01/12/2026 (versão 0.4.0) |
 | Código aberto | Concluído em 01/12/2026: GPL-3.0, instalador, zip e Release em <https://github.com/LuizPaulo69/sinal-iptv-player> |
-| 5. Acabamento | Não começada |
+| 5. Acabamento | Concluída em 01/12/2026 (versão 0.5.0) |
 
 ## O que a Etapa 1 ensinou (vale para as próximas)
 
@@ -78,7 +80,7 @@ As etapas 1 a 4 foram feitas num repositório privado. O histórico público com
   Windows espera a janela do VLC responder. Por isso, ao zapear, a área de vídeo fica visível e o
   progresso aparece na barra de baixo.
 - **Buffer:** 2 s (`network-caching`), um meio-termo entre aguentar oscilação do servidor e zapear
-  rápido. Pode virar uma opção na Etapa 5.
+  rápido. Na Etapa 5 virou a opção "Memória antes de tocar" (1, 2, 5 ou 10 s).
 - **Formato:** o app pede MPEG-TS (`.ts`) e só usa HLS (`.m3u8`) quando a conta não permite TS.
   **Mas** no teste com um provedor de verdade (28/11/2026), vários canais
   responderam 404 no `.ts`. O IPTVnator pede sempre `.m3u8`, e há provedores que só servem certos
@@ -180,6 +182,42 @@ As etapas 1 a 4 foram feitas num repositório privado. O histórico público com
 - **Texto preto em botão com modelo próprio:** um botão com modelo próprio ainda recebe a cor de texto do
   tema clássico do Windows (preta) se o estilo não disser outra. As capas e os episódios definem a cor.
 
+
+## O que a Etapa 5 ensinou
+
+- **Uma janela própria para as configurações:** o vídeo do VLC é uma janela nativa que cobriria uma página
+  desenhada por cima dele, e esconder o vídeo com um canal tocando congela a tela (Etapa 1). Numa janela
+  separada, o canal continua tocando atrás. Aberta com `ShowDialog`, o WPF desliga as outras janelas do app
+  enquanto ela está aberta, inclusive a camada sobre o vídeo, então um clique duplo no vídeo não muda nada
+  por trás.
+- **Opções por canal, sem reiniciar o VLC:** a memória (`:network-caching`), a decodificação
+  (`:avcodec-hw=none`) e os idiomas (`:audio-language`, `:sub-language`) vão junto de cada canal ou vídeo
+  aberto. Por isso valem a partir do próximo, sem fechar nada. A saída de som (`--aout`) só é escolhida
+  quando o VLC começa, e vale na próxima vez que o app abrir.
+- **Legendas:** quando há um idioma preferido, o VLC só liga sozinho a legenda nesse idioma. "Desligadas" usa
+  isso com o idioma `none`, que nenhuma faixa tem: nem a legenda que o arquivo marca como padrão aparece.
+  "Padrão" não manda nada e deixa o arquivo decidir (as falas em outra língua, por exemplo).
+- **Faixa escolhida vence o idioma:** a faixa de áudio que a pessoa escolheu num canal ou filme continua
+  valendo para ele; o idioma preferido decide só onde não houve escolha.
+- **Ajuste do guia na leitura:** o guia salvo no disco fica como o provedor mandou, e o ajuste é somado ao
+  ler (`TvGuide.WithShift`, que reaproveita o mesmo guia). Mudar o ajuste não baixa nada de novo, e o
+  programa de agora, as linhas e a grade mudam na hora. A programação pedida ao painel recebe o mesmo
+  ajuste. O ajuste fica no perfil da conta, porque corrige o guia daquele provedor.
+- **Categoria escondida:** sai da lista ao lado e da busca. Um canal que também está numa categoria visível
+  continua aparecendo. Favoritos, últimos assistidos e "Continuar assistindo" não mudam, porque foram
+  escolhas da própria pessoa. Um link embaixo da lista diz quantas estão escondidas e traz de volta.
+- **Abrir no último canal sem atrasar a abertura:** tocar o canal no mesmo instante em que a tela é montada
+  somava uns 100 ms à abertura. Agora ele começa quando a tela termina de aparecer (`ApplicationIdle`), e a
+  abertura medida ficou igual à de antes (de 350 a 430 ms, com a lista de 5 mil canais do disco).
+- **Versão nova:** a pergunta ao GitHub leva só o nome do programa e a versão (o GitHub recusa pedidos sem
+  User-Agent) e traz só o número e a página da versão. A resposta fica salva, então o aviso continua
+  aparecendo sem internet até o app ser atualizado. O autoteste nunca pergunta ao GitHub de verdade: o painel
+  de teste tem um GitHub de mentira que sempre diz 9.9.9.
+- **Marcador UTF-8 (BOM):** o leitor de JSON do .NET recusa um arquivo que começa com ele, e o Bloco de Notas
+  pode salvar assim. Um `configuracoes.json` ou `perfil.json` editado à mão voltava ao de fábrica; agora o
+  marcador é ignorado ao ler.
+- **Foto do teste:** a captura da janela principal inclui as janelas que pertencem a ela (a camada sobre o
+  vídeo). A janela de configurações também pertence a ela, e foi deixada de fora dessa captura.
 
 ## Código aberto (versão 0.4.0)
 

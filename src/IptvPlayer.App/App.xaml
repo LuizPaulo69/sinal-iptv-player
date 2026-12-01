@@ -38,6 +38,7 @@
             <conv:NullToVisibilityConverter x:Key="NotNullToVisible" />
             <conv:NullToVisibilityConverter x:Key="NullToVisible" Invert="True" />
             <conv:PositiveToVisibilityConverter x:Key="PositiveToVisible" />
+            <conv:EqualsToVisibilityConverter x:Key="EqualsToVisible" />
 
             <!-- O símbolo: as sete barras do sinal de teste recortadas por um play de cantos redondos.
                  Mesmo desenho de docs/marca/sinal-simbolo.svg (caixa de 64 por 64). -->
@@ -572,6 +573,162 @@
                         </ControlTemplate>
                     </Setter.Value>
                 </Setter>
+            </Style>
+
+            <!-- ===== Configurações ===== -->
+
+            <!-- On/off switch (a CheckBox). Same blue as the rest of the app, not the Windows accent color. -->
+            <Style x:Key="SinalSwitch" TargetType="CheckBox">
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource SinalFocusVisual}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="CheckBox">
+                            <Grid Width="42" Height="22" Background="Transparent">
+                                <Border x:Name="Track" CornerRadius="11" BorderThickness="1.5" BorderBrush="#4A5161" Background="Transparent" />
+                                <Ellipse x:Name="Knob" Width="12" Height="12" Fill="{StaticResource MutedBrush}" HorizontalAlignment="Left"
+                                         VerticalAlignment="Center" Margin="5,0,0,0" />
+                            </Grid>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource SinalAccentSoftBrush}" />
+                                </Trigger>
+                                <Trigger Property="IsChecked" Value="True">
+                                    <Setter TargetName="Track" Property="Background" Value="{StaticResource SinalAccentBrush}" />
+                                    <Setter TargetName="Track" Property="BorderBrush" Value="{StaticResource SinalAccentBrush}" />
+                                    <Setter TargetName="Knob" Property="Fill" Value="White" />
+                                    <Setter TargetName="Knob" Property="Width" Value="14" />
+                                    <Setter TargetName="Knob" Property="Height" Value="14" />
+                                    <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+                                    <Setter TargetName="Knob" Property="Margin" Value="0,0,4,0" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A row of choices where one is lit (buffer, language...). Each choice is a RadioButton. -->
+            <Style x:Key="SegmentToggle" TargetType="RadioButton">
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="MinWidth" Value="58" />
+                <Setter Property="Padding" Value="14,6" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource SinalFocusVisual}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="RadioButton">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                    </Trigger>
+                    <Trigger Property="IsChecked" Value="True">
+                        <Setter Property="Background" Value="#2E3442" />
+                        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                        <Setter Property="FontWeight" Value="SemiBold" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- The frame around a row of SegmentToggle. -->
+            <Style x:Key="SegmentBar" TargetType="ItemsControl">
+                <Setter Property="Focusable" Value="False" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ItemsControl">
+                            <Border Background="{StaticResource AppBackgroundBrush}" BorderBrush="{StaticResource LineBrush}" BorderThickness="1"
+                                    CornerRadius="10" Padding="3">
+                                <ItemsPresenter />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="ItemsPanel">
+                    <Setter.Value>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Setter Property="ItemTemplate">
+                    <Setter.Value>
+                        <DataTemplate>
+                            <RadioButton Style="{StaticResource SegmentToggle}" Content="{Binding Label}" GroupName="{Binding Group}"
+                                         IsChecked="{Binding IsSelected, Mode=TwoWay}" />
+                        </DataTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+
+            <!-- A setting: a panel with its title, a line or two saying what it does, and the control. -->
+            <Style x:Key="SettingCard" TargetType="Border">
+                <Setter Property="Background" Value="{StaticResource PanelBrush}" />
+                <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="12" />
+                <Setter Property="Padding" Value="20,16" />
+                <Setter Property="Margin" Value="0,0,0,10" />
+            </Style>
+            <Style x:Key="SettingTitle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="14.5" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+            </Style>
+            <Style x:Key="SettingHint" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="LineHeight" Value="19" />
+                <Setter Property="Margin" Value="0,4,0,0" />
+            </Style>
+            <Style x:Key="SettingGroupLabel" TargetType="TextBlock" BasedOn="{StaticResource SectionLabel}">
+                <Setter Property="Margin" Value="4,18,0,10" />
+            </Style>
+
+            <!-- Text that works as a button ("3 categorias escondidas"). -->
+            <Style x:Key="LinkButton" TargetType="Button">
+                <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="FontSize" Value="12.5" />
+                <Setter Property="Cursor" Value="Hand" />
+                <Setter Property="Padding" Value="8,5" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource SinalFocusVisual}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter VerticalAlignment="Center" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                        <Setter Property="Background" Value="{StaticResource SinalHoverBrush}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+
+            <!-- A key of the keyboard, in the Atalhos page. -->
+            <Style x:Key="KeyCap" TargetType="Border">
+                <Setter Property="BorderBrush" Value="{StaticResource SinalLineStrongBrush}" />
+                <Setter Property="BorderThickness" Value="1,1,1,2" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="Background" Value="{StaticResource PanelRaisedBrush}" />
+                <Setter Property="Padding" Value="8,2" />
+                <Setter Property="Margin" Value="0,0,6,0" />
+                <Setter Property="MinWidth" Value="28" />
             </Style>
 
             <!-- "AO VIVO" -->

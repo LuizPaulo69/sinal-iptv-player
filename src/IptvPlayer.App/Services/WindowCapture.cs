@@ -30,7 +30,8 @@ internal static partial class WindowCapture
             dc.DrawImage(main, new Rect(0, 0, width, height));
             foreach (Window owned in window.OwnedWindows)
             {
-                if (!owned.IsVisible) continue;
+                // Only the layer over the video belongs to the picture; Configurações is a window of its own.
+                if (!owned.IsVisible || owned is Views.SettingsWindow) continue;
                 var ownedHwnd = new WindowInteropHelper(owned).Handle;
                 if (!GetWindowRect(ownedHwnd, out var r)) continue;
                 int w = r.Right - r.Left, h = r.Bottom - r.Top;
