@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/IptvPlayer.App/IptvPlayer.App.csproj" />
+    <Project Path="src/IptvPlayer.Core/IptvPlayer.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/FakeXtream/FakeXtream.csproj" />
+    <Project Path="tests/IptvPlayer.Core.Tests/IptvPlayer.Core.Tests.csproj" />
+  </Folder>
+</Solution>

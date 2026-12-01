@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Sinal IPTV Player">
+  <title>Sinal IPTV Player: ícone do app</title>
+  <defs>
+    <linearGradient id="sinal-quadro" x1="0.33" y1="0" x2="0.67" y2="1">
+      <stop offset="0" stop-color="#262B36" />
+      <stop offset="1" stop-color="#0F1116" />
+    </linearGradient>
+    <clipPath id="sinal-play">
+      <path d="M18,16 A4,4 0 0 1 24.2188,12.6718 L48.2188,28.6718 A4,4 0 0 1 48.2188,35.3282 L24.2188,51.3282 A4,4 0 0 1 18,48 Z" />
+    </clipPath>
+  </defs>
+  <rect x="0" y="0" width="64" height="64" rx="14.4" fill="url(#sinal-quadro)" />
+  <rect x="0.5" y="0.5" width="63" height="63" rx="13.9" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" />
+  <g transform="matrix(0.92 0 0 0.92 2.56 2.56)">
+    <g clip-path="url(#sinal-play)">
+      <rect x="17" y="10" width="5.2" height="44" fill="#EDEDED" />
+      <rect x="21.8" y="10" width="5.2" height="44" fill="#FFD23F" />
+      <rect x="26.6" y="10" width="5.2" height="44" fill="#22C4E0" />
+      <rect x="31.4" y="10" width="5.2" height="44" fill="#3CCB6E" />
+      <rect x="36.2" y="10" width="5.2" height="44" fill="#D946EF" />
+      <rect x="41" y="10" width="5.2" height="44" fill="#FF4545" />
+      <rect x="45.8" y="10" width="5.2" height="44" fill="#3D6BFF" />
+    </g>
+  </g>
+</svg>

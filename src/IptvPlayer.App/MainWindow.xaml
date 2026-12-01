@@ -1,0 +1,51 @@
+﻿<Window x:Class="IptvPlayer.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:IptvPlayer.App.ViewModels"
+        xmlns:views="clr-namespace:IptvPlayer.App.Views"
+        Title="Sinal IPTV Player"
+        Icon="/Assets/sinal.ico"
+        Width="1440" Height="880" MinWidth="1040" MinHeight="620"
+        WindowStartupLocation="CenterScreen"
+        Background="{StaticResource AppBackgroundBrush}"
+        Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource TextFont}"
+        FontSize="14">
+    <!-- The app draws its own title bar (the top 48 px of each screen); Windows still moves, snaps,
+         resizes and double-click-maximizes the window there. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="48" ResizeBorderThickness="6" GlassFrameThickness="0,0,0,1"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type vm:LoginViewModel}">
+            <views:LoginView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BrowserViewModel}">
+            <views:BrowserView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:StartingViewModel}">
+            <Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image Source="{StaticResource SinalTileImage}" Width="64" Height="64" />
+                    <TextBlock Text="{Binding Message}" FontSize="15" Margin="0,20,0,0" HorizontalAlignment="Center"
+                               Foreground="{StaticResource MutedBrush}" />
+                    <views:LoadingDots Margin="0,14,0,0" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid x:Name="Root">
+        <ContentControl Content="{Binding Current}" Focusable="False" />
+
+        <StackPanel x:Name="CaptionButtons" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top"
+                    WindowChrome.IsHitTestVisibleInChrome="True">
+            <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimizar" Click="OnMinimizeClick" />
+            <Button x:Name="MaximizeButton" Style="{StaticResource CaptionButton}" Content="&#xE922;" ToolTip="Maximizar"
+                    Click="OnMaximizeClick" />
+            <Button Style="{StaticResource CloseCaptionButton}" Content="&#xE8BB;" ToolTip="Fechar" Click="OnCloseClick" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-label="Sinal">
+  <title>Sinal: símbolo</title>
+  <defs>
+    <clipPath id="sinal-play">
+      <path d="M18,16 A4,4 0 0 1 24.2188,12.6718 L48.2188,28.6718 A4,4 0 0 1 48.2188,35.3282 L24.2188,51.3282 A4,4 0 0 1 18,48 Z" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#sinal-play)">
+    <rect x="17" y="10" width="5.2" height="44" fill="#EDEDED" />
+    <rect x="21.8" y="10" width="5.2" height="44" fill="#FFD23F" />
+    <rect x="26.6" y="10" width="5.2" height="44" fill="#22C4E0" />
+    <rect x="31.4" y="10" width="5.2" height="44" fill="#3CCB6E" />
+    <rect x="36.2" y="10" width="5.2" height="44" fill="#D946EF" />
+    <rect x="41" y="10" width="5.2" height="44" fill="#FF4545" />
+    <rect x="45.8" y="10" width="5.2" height="44" fill="#3D6BFF" />
+  </g>
+</svg>

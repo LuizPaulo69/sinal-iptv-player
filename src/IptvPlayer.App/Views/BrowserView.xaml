@@ -1,0 +1,923 @@
+<UserControl x:Class="IptvPlayer.App.Views.BrowserView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+             xmlns:vm="clr-namespace:IptvPlayer.App.ViewModels"
+             xmlns:views="clr-namespace:IptvPlayer.App.Views"
+             xmlns:controls="clr-namespace:IptvPlayer.App.Controls">
+    <UserControl.Resources>
+        <CollectionViewSource x:Key="CategoryGroups" Source="{Binding Categories}">
+            <CollectionViewSource.GroupDescriptions>
+                <PropertyGroupDescription PropertyName="Section" />
+            </CollectionViewSource.GroupDescriptions>
+        </CollectionViewSource>
+
+        <Style x:Key="ShowWhenIdle" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:PlayerLook.Idle}">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ShowWhenLoading" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:PlayerLook.Loading}">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ShowWhenProblem" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Look}" Value="{x:Static vm:PlayerLook.Problem}">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="HideInFullScreen" TargetType="FrameworkElement">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- The live layout steps aside in full screen and while a movie or episode plays. -->
+        <Style x:Key="LiveOnly" TargetType="FrameworkElement">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="PlayPauseButton" TargetType="Button" BasedOn="{StaticResource VideoButton}">
+            <Setter Property="Content" Value="&#xE769;" />
+            <Setter Property="ToolTip" Value="Pausar (espaço)" />
+            <Setter Property="FontSize" Value="20" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsPaused}" Value="True">
+                    <Setter Property="Content" Value="&#xE768;" />
+                    <Setter Property="ToolTip" Value="Continuar (espaço)" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="ChannelItemStyle" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource SinalFocusVisual}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Bg" Background="Transparent" CornerRadius="10" Padding="10,10,6,10" Margin="0,1">
+                            <ContentPresenter />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource SinalHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bg" Property="Background" Value="{StaticResource PanelRaisedBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="ScheduleItemStyle" TargetType="ListBoxItem">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <ContentPresenter />
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Star on each row: shows on hover, on the selected row, or when it is a favorite. -->
+        <Style x:Key="RowStar" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Width" Value="30" />
+            <Setter Property="Height" Value="30" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}" />
+            <Setter Property="Content" Value="&#xE734;" />
+            <Setter Property="ToolTip" Value="Guardar nos favoritos" />
+            <Setter Property="Opacity" Value="0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Opacity" Value="1" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                    <Setter Property="Opacity" Value="1" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsFavorite}" Value="True">
+                    <Setter Property="Content" Value="&#xE735;" />
+                    <Setter Property="Foreground" Value="{StaticResource SinalAccentSoftBrush}" />
+                    <Setter Property="ToolTip" Value="Tirar dos favoritos" />
+                    <Setter Property="Opacity" Value="1" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="NowPlayingStar" TargetType="Button" BasedOn="{StaticResource VideoButton}">
+            <Setter Property="Content" Value="&#xE734;" />
+            <Setter Property="ToolTip" Value="Guardar nos favoritos" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding NowPlaying.IsFavorite}" Value="True">
+                    <Setter Property="Content" Value="&#xE735;" />
+                    <Setter Property="Foreground" Value="{StaticResource SinalAccentSoftBrush}" />
+                    <Setter Property="ToolTip" Value="Tirar dos favoritos" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="MuteButton" TargetType="Button" BasedOn="{StaticResource VideoButton}">
+            <Setter Property="Content" Value="&#xE767;" />
+            <Setter Property="ToolTip" Value="Tirar o som (M)" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMuted}" Value="True">
+                    <Setter Property="Content" Value="&#xE74F;" />
+                    <Setter Property="ToolTip" Value="Voltar o som (M)" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FullScreenButton" TargetType="Button" BasedOn="{StaticResource VideoButton}">
+            <Setter Property="Content" Value="&#xE740;" />
+            <Setter Property="ToolTip" Value="Tela cheia (F ou clique duplo no vídeo)" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                    <Setter Property="Content" Value="&#xE73F;" />
+                    <Setter Property="ToolTip" Value="Sair da tela cheia (Esc)" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="BusyDots" TargetType="views:LoadingDots">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsRefreshing}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsGuideBusy}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding IsVodBusy}" Value="True">
+                    <Setter Property="Visibility" Value="Visible" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="LiveTab" TargetType="Button" BasedOn="{StaticResource SectionTab}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:AppSection.Live}">
+                    <Setter Property="Tag" Value="ativo" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="MoviesTab" TargetType="Button" BasedOn="{StaticResource SectionTab}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:AppSection.Movies}">
+                    <Setter Property="Tag" Value="ativo" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="SeriesTab" TargetType="Button" BasedOn="{StaticResource SectionTab}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Section}" Value="{x:Static vm:AppSection.Series}">
+                    <Setter Property="Tag" Value="ativo" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ================= Top bar (the window's title bar) ================= -->
+        <Border Grid.Row="0" Height="48" Background="{StaticResource AppBackgroundBrush}" Style="{StaticResource HideInFullScreen}"
+                BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,0,1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="232" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="146" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0,0,0" IsHitTestVisible="False">
+                    <Image Source="{StaticResource SinalTileImage}" Width="24" Height="24" />
+                    <TextBlock Text="Sinal" FontFamily="{StaticResource DisplayFont}" FontSize="16" FontWeight="SemiBold"
+                               Margin="10,0,0,1" VerticalAlignment="Center" />
+                    <TextBlock Text="IPTV Player" FontSize="13" Foreground="{StaticResource MutedBrush}" Margin="7,1,0,0"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Ao vivo / Filmes / Séries -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="4,0,0,0" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="LiveTabButton" Style="{StaticResource LiveTab}" Content="Ao vivo"
+                            Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:AppSection.Live}" />
+                    <Button x:Name="MoviesTabButton" Style="{StaticResource MoviesTab}" Content="Filmes"
+                            Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:AppSection.Movies}" />
+                    <Button x:Name="SeriesTabButton" Style="{StaticResource SeriesTab}" Content="Séries"
+                            Command="{Binding ShowSectionCommand}" CommandParameter="{x:Static vm:AppSection.Series}" />
+                </StackPanel>
+
+                <!-- Search in the open section -->
+                <Border Grid.Column="2" MaxWidth="480" Height="34" Margin="12,0" CornerRadius="9" BorderThickness="1"
+                        Background="{StaticResource PanelRaisedBrush}" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderBrush" Value="{StaticResource LineBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsKeyboardFocused, ElementName=SearchBox}" Value="True">
+                                    <Setter Property="BorderBrush" Value="{StaticResource SinalAccentSoftBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid Margin="12,0,5,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="&#xE721;" FontFamily="{StaticResource IconFont}" FontSize="13"
+                                   Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding SearchPlaceholder}" FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Center" IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=SearchBox}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                        <TextBox x:Name="SearchBox" Grid.Column="1" Style="{StaticResource BareTextBox}"
+                                 Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" KeyDown="OnSearchKeyDown" />
+                        <Border Grid.Column="2" CornerRadius="5" BorderBrush="{StaticResource SinalLineStrongBrush}" BorderThickness="1"
+                                Padding="6,1" Margin="6,0,4,0" VerticalAlignment="Center" IsHitTestVisible="False"
+                                Visibility="{Binding IsSearching, Converter={StaticResource BoolToCollapsed}}">
+                            <TextBlock Text="Ctrl F" FontSize="11" Foreground="{StaticResource MutedBrush}" />
+                        </Border>
+                        <Button Grid.Column="2" Style="{StaticResource IconButton}" Width="26" Height="26" FontSize="10"
+                                Content="&#xE711;" ToolTip="Limpar a busca (Esc)" Command="{Binding ClearSearchCommand}"
+                                Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisible}}" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="4,0,0,0"
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                    <views:LoadingDots Style="{StaticResource BusyDots}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <StackPanel VerticalAlignment="Center" Margin="0,0,10,0" MaxWidth="260">
+                        <TextBlock Text="{Binding TopStatus}" FontSize="11.5" Foreground="{StaticResource MutedBrush}"
+                                   TextTrimming="CharacterEllipsis" TextAlignment="Right" ToolTip="{Binding TopStatus}" />
+                        <TextBlock Text="{Binding TopStatusDetail}" FontSize="11.5" Foreground="{StaticResource MutedBrush}"
+                                   TextTrimming="CharacterEllipsis" TextAlignment="Right" ToolTip="{Binding TopStatusDetail}"
+                                   Visibility="{Binding TopStatusDetail, Converter={StaticResource NotNullToVisible}}" />
+                    </StackPanel>
+                    <Button x:Name="RefreshButton" Style="{StaticResource IconButton}" Content="&#xE72C;" FontSize="15"
+                            ToolTip="Atualizar a lista e o guia" Command="{Binding RefreshCommand}" />
+                    <Button x:Name="AccountButton" Style="{StaticResource IconButton}" Margin="2,0,0,0" ToolTip="Conta, atalhos e sair"
+                            Click="OnAccountClick">
+                        <Grid>
+                            <TextBlock Text="&#xE77B;" FontFamily="{StaticResource IconFont}" FontSize="15" />
+                            <Ellipse Width="7" Height="7" Fill="{StaticResource WarnBrush}" HorizontalAlignment="Right"
+                                     VerticalAlignment="Top" Margin="0,-2,-4,0"
+                                     Visibility="{Binding AccountHasProblem, Converter={StaticResource BoolToVisible}}" />
+                        </Grid>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ================= Body ================= -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition>
+                    <ColumnDefinition.Style>
+                        <Style TargetType="ColumnDefinition">
+                            <Setter Property="Width" Value="232" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                                    <Setter Property="Width" Value="0" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                                    <Setter Property="Width" Value="0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ColumnDefinition.Style>
+                </ColumnDefinition>
+                <ColumnDefinition>
+                    <ColumnDefinition.Style>
+                        <Style TargetType="ColumnDefinition">
+                            <Setter Property="Width" Value="384" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                                    <Setter Property="Width" Value="0" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                                    <Setter Property="Width" Value="0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ColumnDefinition.Style>
+                </ColumnDefinition>
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Categories -->
+            <Border Grid.Column="0" Background="{StaticResource PanelBrush}" Style="{StaticResource HideInFullScreen}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <ListBox x:Name="CategoryList" ItemsSource="{Binding Source={StaticResource CategoryGroups}}"
+                             SelectedItem="{Binding SelectedCategory}"
+                             Background="Transparent" BorderThickness="0" Padding="12,4,12,12"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                             ItemContainerStyle="{StaticResource CategoryItemStyle}">
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource SectionLabel}" Margin="12,14,0,8" />
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="{x:Type vm:CategoryItem}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Glyph}" FontFamily="{StaticResource IconFont}" FontSize="14"
+                                               FontWeight="Normal" Margin="0,0,12,0" VerticalAlignment="Center"
+                                               Visibility="{Binding IsSpecial, Converter={StaticResource BoolToVisible}}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" ToolTip="{Binding Name}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding Count}" Foreground="{StaticResource MutedBrush}"
+                                               FontSize="12" FontWeight="Normal" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                    <StackPanel VerticalAlignment="Top" Margin="24,120,20,8"
+                                Visibility="{Binding IsLoadingCategories, Converter={StaticResource BoolToVisible}}">
+                        <TextBlock Text="Baixando a lista de canais…" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" />
+                        <views:LoadingDots HorizontalAlignment="Left" Margin="-3,12,0,0" />
+                    </StackPanel>
+                    <StackPanel VerticalAlignment="Top" Margin="24,120,20,8"
+                                Visibility="{Binding CategoriesMessage, Converter={StaticResource NotNullToVisible}}">
+                        <TextBlock Text="{Binding CategoriesMessage}" TextWrapping="Wrap" Foreground="{StaticResource ErrorBrush}" />
+                        <Button Content="Tentar de novo" Command="{Binding RefreshCommand}" Style="{StaticResource GhostButton}"
+                                HorizontalAlignment="Left" Margin="0,14,0,0" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Channels -->
+            <Border Grid.Column="1" Style="{StaticResource HideInFullScreen}"
+                    BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="22,18,16,10">
+                        <TextBlock Text="{Binding ChannelsTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="20"
+                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" MaxWidth="230" />
+                        <TextBlock Text="{Binding ChannelsCount}" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                   Margin="10,0,0,3" VerticalAlignment="Bottom" />
+                    </StackPanel>
+                    <Grid>
+                        <ListBox x:Name="ChannelList" ItemsSource="{Binding Channels}" SelectedItem="{Binding SelectedChannel}"
+                                 Background="Transparent" BorderThickness="0" Padding="10,0,10,10"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                 ItemContainerStyle="{StaticResource ChannelItemStyle}"
+                                 MouseDoubleClick="OnChannelDoubleClick" KeyDown="OnChannelKeyDown"
+                                 SelectionChanged="OnChannelSelectionChanged">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:ChannelItem}">
+                                    <Grid Height="50">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="56" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <Border Width="56" Height="40" CornerRadius="8" Background="{StaticResource PanelRaisedBrush}"
+                                                VerticalAlignment="Center">
+                                            <Grid>
+                                                <TextBlock Text="{Binding Initials}" FontSize="12" FontWeight="SemiBold"
+                                                           Foreground="{StaticResource MutedBrush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Source, ElementName=LogoImage}" Value="{x:Null}">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <Image x:Name="LogoImage" controls:Logo.Url="{Binding LogoUrl}" Margin="6,5"
+                                                       Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                            </Grid>
+                                        </Border>
+
+                                        <Grid Grid.Column="1" Margin="12,0,4,0" VerticalAlignment="Center">
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <DockPanel>
+                                                <TextBlock DockPanel.Dock="Left" Text="{Binding NumberText}" FontSize="12"
+                                                           Foreground="{StaticResource MutedBrush}" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                           Typography.NumeralAlignment="Tabular"
+                                                           Visibility="{Binding NumberText, Converter={StaticResource NotNullToVisible}}" />
+                                                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="8,0,0,0"
+                                                            VerticalAlignment="Center" ToolTip="Tocando agora"
+                                                            Visibility="{Binding IsLive, Converter={StaticResource BoolToVisible}}">
+                                                    <Rectangle Width="3" Height="8" RadiusX="1" RadiusY="1" Fill="{StaticResource SinalAccentSoftBrush}" VerticalAlignment="Bottom" />
+                                                    <Rectangle Width="3" Height="12" RadiusX="1" RadiusY="1" Margin="2,0" Fill="{StaticResource SinalAccentSoftBrush}" VerticalAlignment="Bottom" />
+                                                    <Rectangle Width="3" Height="6" RadiusX="1" RadiusY="1" Fill="{StaticResource SinalAccentSoftBrush}" VerticalAlignment="Bottom" />
+                                                </StackPanel>
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding CategoryName}" FontSize="11"
+                                                           Foreground="{StaticResource MutedBrush}" Margin="8,0,0,0" MaxWidth="110"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                           Visibility="{Binding DataContext.ShowChannelCategory, RelativeSource={RelativeSource AncestorType=ListBox}, Converter={StaticResource BoolToVisible}}" />
+                                                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip="{Binding Name}" />
+                                            </DockPanel>
+                                            <DockPanel Grid.Row="1" Margin="0,2,0,0"
+                                                       Visibility="{Binding NowTitle, Converter={StaticResource NotNullToVisible}}">
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding NowLeft}" FontSize="11"
+                                                           Foreground="{StaticResource MutedBrush}" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding NowTitle}" FontSize="12.5" Foreground="{StaticResource MutedBrush}"
+                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding NextText}" />
+                                            </DockPanel>
+                                            <ProgressBar Grid.Row="2" Margin="0,7,0,0" Style="{StaticResource ThinProgress}"
+                                                         Value="{Binding NowProgress, Mode=OneWay}"
+                                                         Visibility="{Binding NowTitle, Converter={StaticResource NotNullToVisible}}" />
+                                        </Grid>
+
+                                        <Button Grid.Column="2" Style="{StaticResource RowStar}" VerticalAlignment="Center"
+                                                Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                CommandParameter="{Binding}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock Text="{Binding ChannelsMessage}" TextWrapping="Wrap" Foreground="{StaticResource MutedBrush}"
+                                   VerticalAlignment="Top" Margin="22,8,22,8"
+                                   Visibility="{Binding ChannelsMessage, Converter={StaticResource NotNullToVisible}}" />
+                    </Grid>
+                </DockPanel>
+            </Border>
+
+            <!-- Player -->
+            <Grid x:Name="PlayerColumn" Grid.Column="2" SizeChanged="OnPlayerColumnSizeChanged">
+                <Grid.RowDefinitions>
+                    <RowDefinition x:Name="VideoRow" Height="*" />
+                    <RowDefinition x:Name="InfoRow" Height="0" />
+                </Grid.RowDefinitions>
+
+                <Border x:Name="VideoCard" Grid.Row="0" Background="Black" ClipToBounds="True">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Margin" Value="20,20,24,0" />
+                            <Setter Property="CornerRadius" Value="12" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsFullScreen}" Value="True">
+                                    <Setter Property="Margin" Value="0" />
+                                    <Setter Property="CornerRadius" Value="0" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsVodPlaying}" Value="True">
+                                    <Setter Property="Margin" Value="0" />
+                                    <Setter Property="CornerRadius" Value="0" />
+                                </DataTrigger>
+                                <!-- The video is a native window that would cover the posters: out of the way. -->
+                                <DataTrigger Binding="{Binding IsVodPage}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid x:Name="VideoArea" Background="Black" MouseLeftButtonDown="OnVideoAreaMouseDown">
+                        <!-- Shown while there is no picture. The video surface is a native window that would
+                             cover anything drawn on top of it, so these sit in the same cell and the video is
+                             hidden (not removed, so VLC keeps its surface) while they are up. -->
+                        <Grid Visibility="{Binding IsVideoVisible, Converter={StaticResource BoolToCollapsed}}">
+                            <StackPanel Style="{StaticResource ShowWhenIdle}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                <Image Source="{StaticResource SinalMarkImage}" Width="104" Height="104" Opacity="0.35"
+                                       HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}"
+                                           FontSize="15" Margin="0,12,0,0" HorizontalAlignment="Center" />
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource ShowWhenLoading}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        Width="420">
+                                <TextBlock Text="{Binding NowPlaying.Name}" FontFamily="{StaticResource DisplayFont}" FontSize="19"
+                                           FontWeight="SemiBold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding IsVodPlaying, Converter={StaticResource BoolToCollapsed}}" />
+                                <TextBlock Text="{Binding VodNowTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="19"
+                                           FontWeight="SemiBold" HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding IsVodPlaying, Converter={StaticResource BoolToVisible}}" />
+                                <TextBlock Text="{Binding VodNowSubtitle}" Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center"
+                                           Margin="0,4,0,0" Visibility="{Binding IsVodPlaying, Converter={StaticResource BoolToVisible}}" />
+                                <views:LoadingDots Margin="0,18,0,0" />
+                                <TextBlock Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}"
+                                           Margin="0,12,0,0" HorizontalAlignment="Center" />
+                                <Button Content="Voltar" Command="{Binding BackFromVodCommand}" Style="{StaticResource GhostButton}"
+                                        HorizontalAlignment="Center" Margin="0,18,0,0"
+                                        Visibility="{Binding IsVodPlaying, Converter={StaticResource BoolToVisible}}" />
+                            </StackPanel>
+                            <StackPanel Style="{StaticResource ShowWhenProblem}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        MaxWidth="460">
+                                <TextBlock Text="&#xE7BA;" FontFamily="{StaticResource IconFont}" FontSize="40"
+                                           Foreground="{StaticResource ErrorBrush}" HorizontalAlignment="Center" />
+                                <TextBlock Text="{Binding ProblemTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="19"
+                                           FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,12,0,0"
+                                           TextAlignment="Center" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding ProblemDetail}" Foreground="{StaticResource MutedBrush}"
+                                           HorizontalAlignment="Center" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,20,0,0">
+                                    <Button Content="Voltar" Command="{Binding BackFromVodCommand}" Style="{StaticResource GhostButton}"
+                                            Height="40" Margin="0,0,10,0"
+                                            Visibility="{Binding IsVodPlaying, Converter={StaticResource BoolToVisible}}" />
+                                    <Button Content="Tentar de novo" Command="{Binding RetryCommand}" Style="{StaticResource PrimaryButton}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <vlc:VideoView x:Name="Video" Background="Black"
+                                       Visibility="{Binding IsVideoVisible, Converter={StaticResource BoolToVisibleOrHidden}}">
+                            <!-- Drawn in a transparent window over the video (LibVLCSharp keeps it in place). The
+                                 almost invisible background lets it receive the mouse over the whole picture. -->
+                            <Grid x:Name="Overlay" Background="#01000000"
+                                  MouseMove="OnOverlayMouseMove" MouseLeftButtonDown="OnOverlayMouseDown"
+                                  Visibility="{Binding IsVideoVisible, Converter={StaticResource BoolToVisible}}">
+                                <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="28" Padding="16,11"
+                                        CornerRadius="12" Background="{StaticResource SinalOsdBrush}" MaxWidth="640"
+                                        Visibility="{Binding IsOsdVisible, Converter={StaticResource BoolToVisible}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding OsdText}" FontSize="20" FontWeight="SemiBold" Foreground="White"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding StatusText}" FontSize="13" Foreground="{StaticResource SinalOnVideoMutedBrush}"
+                                                   Margin="0,3,0,0" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Controls over the picture: show when the mouse moves, hide after 3 s. Only
+                                     the buttons and texts take the mouse; the shade behind them does not, so a
+                                     pointer resting low on the screen does not keep the bar up. -->
+                                <Grid x:Name="ControlsBar" VerticalAlignment="Bottom" Visibility="Collapsed">
+                                    <Border IsHitTestVisible="False">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="#00000000" Offset="0" />
+                                                <GradientStop Color="#A6000000" Offset="0.5" />
+                                                <GradientStop Color="#E0000000" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                    </Border>
+                                    <!-- Movies and episodes: title, time bar and their own buttons. -->
+                                    <StackPanel Margin="24,52,24,12" Visibility="{Binding IsVodPlaying, Converter={StaticResource BoolToVisible}}">
+                                        <DockPanel Margin="0,0,0,8">
+                                            <Border DockPanel.Dock="Right" CornerRadius="10" Padding="14,8" Background="{StaticResource SinalOsdBrush}"
+                                                    VerticalAlignment="Bottom"
+                                                    Visibility="{Binding UpNextText, Converter={StaticResource NotNullToVisible}}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding UpNextText}" FontSize="14" Foreground="White" VerticalAlignment="Center" />
+                                                    <Button Content="Assistir agora" Command="{Binding NextEpisodeCommand}" Style="{StaticResource PrimaryButton}"
+                                                            Height="32" FontSize="13" Padding="12,0" Margin="14,0,0,0" />
+                                                </StackPanel>
+                                            </Border>
+                                            <StackPanel VerticalAlignment="Bottom">
+                                                <TextBlock Text="{Binding VodNowTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="22"
+                                                           FontWeight="SemiBold" Foreground="White" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding VodNowSubtitle}" FontSize="13.5" Foreground="{StaticResource SinalOnVideoMutedBrush}"
+                                                           Margin="0,2,0,0" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding VodPositionText}" FontSize="13" Foreground="White" MinWidth="44"
+                                                       VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                            <Slider x:Name="SeekBar" Grid.Column="1" Style="{StaticResource VolumeSlider}" Margin="12,0"
+                                                    Maximum="{Binding VodLengthMs, Mode=OneWay}" Value="{Binding VodPositionMs, Mode=OneWay}"
+                                                    SmallChange="5000" LargeChange="10000" />
+                                            <TextBlock Grid.Column="2" Text="{Binding VodLengthText}" FontSize="13" MinWidth="44"
+                                                       Foreground="{StaticResource SinalOnVideoMutedBrush}" VerticalAlignment="Center"
+                                                       TextAlignment="Right" Typography.NumeralAlignment="Tabular" />
+                                        </Grid>
+                                        <DockPanel Margin="0,6,0,0">
+                                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE72B;" ToolTip="Voltar (Esc)"
+                                                        Command="{Binding BackFromVodCommand}" Margin="0,0,6,0" />
+                                                <Button Style="{StaticResource PlayPauseButton}" Command="{Binding TogglePauseCommand}" />
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xED3C;" ToolTip="Voltar 10 s (←)"
+                                                        Command="{Binding RewindCommand}" />
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xED3D;" ToolTip="Avançar 30 s (→ avança 10 s)"
+                                                        Command="{Binding ForwardCommand}" />
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE893;" Command="{Binding NextEpisodeCommand}"
+                                                        ToolTip="{Binding NextEpisodeText}"
+                                                        Visibility="{Binding HasNextEpisode, Converter={StaticResource BoolToVisible}}" />
+                                            </StackPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE8D6;" ToolTip="Faixa de áudio"
+                                                        Click="OnAudioClick" />
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE7F0;" ToolTip="Legendas"
+                                                        Click="OnSubtitlesClick" />
+                                                <Button Style="{StaticResource MuteButton}" Command="{Binding ToggleMuteCommand}" Margin="6,0,0,0" />
+                                                <Slider Style="{StaticResource VolumeSlider}" Width="100" Margin="4,0,12,0" VerticalAlignment="Center"
+                                                        Value="{Binding Volume}" ToolTip="Volume (↑ ↓)" />
+                                                <Button Style="{StaticResource FullScreenButton}" Command="{Binding ToggleFullScreenCommand}" />
+                                            </StackPanel>
+                                            <Border />
+                                        </DockPanel>
+                                    </StackPanel>
+
+                                    <StackPanel Margin="16,52,16,10" Visibility="{Binding IsVodPlaying, Converter={StaticResource BoolToCollapsed}}">
+                                        <!-- In full screen the bar also says what is on. -->
+                                        <StackPanel Margin="8,0,8,12" Visibility="{Binding IsFullScreen, Converter={StaticResource BoolToVisible}}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding NowPlaying.NumberText}" FontSize="16"
+                                                           Foreground="{StaticResource SinalOnVideoMutedBrush}" Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{Binding NowPlaying.Name}" FontSize="19" FontWeight="SemiBold" Foreground="White"
+                                                           VerticalAlignment="Center" />
+                                                <Border Style="{StaticResource LiveBadge}" Margin="12,0,0,0"
+                                                        Visibility="{Binding NowPlaying.IsLive, Converter={StaticResource BoolToVisible}}">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Ellipse Width="6" Height="6" Fill="{StaticResource LiveBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="AO VIVO" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource LiveBrush}"
+                                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Border>
+                                                <TextBlock Text="{Binding MediaInfo}" FontSize="13" Foreground="{StaticResource SinalOnVideoMutedBrush}"
+                                                           Margin="12,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Grid Margin="0,12,0,0" Visibility="{Binding HasProgramme, Converter={StaticResource BoolToVisible}}">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="AGORA" FontSize="12" FontWeight="Bold" Foreground="{StaticResource SinalAccentSoftBrush}"
+                                                           VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Text="{Binding ProgrammeTitle}" FontFamily="{StaticResource DisplayFont}"
+                                                           FontSize="25" FontWeight="SemiBold" Foreground="White" Margin="14,0"
+                                                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" FontSize="15" Foreground="{StaticResource SinalOnVideoMutedBrush}"
+                                                           VerticalAlignment="Center">
+                                                    <Run Text="{Binding ProgrammeTime, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding ProgrammeLeft, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </Grid>
+                                            <ProgressBar Style="{StaticResource ThinProgress}" Height="4" Background="#38FFFFFF" Margin="0,10,0,0"
+                                                         Value="{Binding ProgrammeProgress, Mode=OneWay}"
+                                                         Visibility="{Binding HasProgramme, Converter={StaticResource BoolToVisible}}" />
+                                        </StackPanel>
+
+                                        <DockPanel>
+                                            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE892;" ToolTip="Canal anterior (↑)"
+                                                        Command="{Binding PreviousChannelCommand}" />
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE893;" ToolTip="Próximo canal (↓)"
+                                                        Command="{Binding NextChannelCommand}" />
+                                                <Button Style="{StaticResource NowPlayingStar}" Command="{Binding ToggleFavoriteCommand}" />
+                                                <StackPanel Orientation="Horizontal" Margin="14,0,0,0" VerticalAlignment="Center"
+                                                            Visibility="{Binding IsFullScreen, Converter={StaticResource BoolToVisible}}">
+                                                    <TextBlock Text="A SEGUIR" FontSize="12" FontWeight="Bold" Foreground="{StaticResource SinalOnVideoMutedBrush}"
+                                                               VerticalAlignment="Center"
+                                                               Visibility="{Binding NextProgrammeText, Converter={StaticResource NotNullToVisible}}" />
+                                                    <TextBlock Text="{Binding NextProgrammeText}" FontSize="15" Foreground="{StaticResource SinalOnVideoMutedBrush}"
+                                                               Margin="10,0,0,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE8D6;" ToolTip="Faixa de áudio"
+                                                        Click="OnAudioClick" />
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE7F0;" ToolTip="Legendas"
+                                                        Click="OnSubtitlesClick" />
+                                                <Button Style="{StaticResource VideoButton}" Content="&#xE71A;" ToolTip="Parar"
+                                                        Command="{Binding StopCommand}" />
+                                                <Button Style="{StaticResource MuteButton}" Command="{Binding ToggleMuteCommand}" Margin="6,0,0,0" />
+                                                <Slider Style="{StaticResource VolumeSlider}" Width="100" Margin="4,0,12,0" VerticalAlignment="Center"
+                                                        Value="{Binding Volume}" ToolTip="Volume (+ −)" />
+                                                <Button Style="{StaticResource FullScreenButton}" Command="{Binding ToggleFullScreenCommand}" />
+                                            </StackPanel>
+                                            <Border />
+                                        </DockPanel>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </vlc:VideoView>
+                    </Grid>
+                </Border>
+
+                <!-- What is on, and the channel's schedule -->
+                <Grid x:Name="InfoArea" Grid.Row="1" Margin="20,18,24,14" Style="{StaticResource LiveOnly}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="24" />
+                        <ColumnDefinition Width="300" />
+                    </Grid.ColumnDefinitions>
+
+                    <DockPanel Grid.Column="0" LastChildFill="True">
+                        <Grid DockPanel.Dock="Top" Visibility="{Binding NowPlaying, Converter={StaticResource NotNullToVisible}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Border Width="46" Height="32" CornerRadius="7" Background="{StaticResource PanelRaisedBrush}">
+                                <Grid>
+                                    <TextBlock Text="{Binding NowPlaying.Initials}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{StaticResource MutedBrush}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding Source, ElementName=PlayingLogo}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Image x:Name="PlayingLogo" controls:Logo.Url="{Binding NowPlaying.LogoUrl}" Margin="5,4"
+                                           Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" />
+                                </Grid>
+                            </Border>
+                            <!-- Left-aligned with a star column: a long name is cut with "…" and AO VIVO stays
+                                 right after it; the format goes on the line below. -->
+                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                <Grid HorizontalAlignment="Left">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding NowPlaying.NumberText}" FontSize="14" Foreground="{StaticResource MutedBrush}"
+                                               Margin="0,0,8,0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding NowPlaying.Name}" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding NowPlaying.Name}" />
+                                    <Border Grid.Column="2" Style="{StaticResource LiveBadge}" Margin="12,0,0,0"
+                                            Visibility="{Binding NowPlaying.IsLive, Converter={StaticResource BoolToVisible}}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Ellipse Width="6" Height="6" Fill="{StaticResource LiveBrush}" VerticalAlignment="Center" />
+                                            <TextBlock Text="AO VIVO" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource LiveBrush}"
+                                                       Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                                <TextBlock Text="{Binding MediaInfo}" FontSize="12" Foreground="{StaticResource MutedBrush}"
+                                           Margin="0,2,0,0" TextTrimming="CharacterEllipsis"
+                                           Visibility="{Binding MediaInfo, Converter={StaticResource NotNullToVisible}}" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding StatusText}" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,12,0,0" Style="{StaticResource ShowWhenLoading}" />
+
+                        <TextBlock DockPanel.Dock="Top" Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" FontSize="13.5"
+                                   Text="Escolha um canal na lista. O que está passando nele e a programação aparecem aqui."
+                                   Visibility="{Binding NowPlaying, Converter={StaticResource NullToVisible}}" />
+
+                        <StackPanel DockPanel.Dock="Top" Margin="0,18,0,0"
+                                    Visibility="{Binding HasProgramme, Converter={StaticResource BoolToVisible}}">
+                            <TextBlock Text="AGORA" Style="{StaticResource SectionLabel}" />
+                            <TextBlock Text="{Binding ProgrammeTitle}" FontFamily="{StaticResource DisplayFont}" FontSize="24"
+                                       FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,6,0,0" MaxHeight="64"
+                                       TextTrimming="WordEllipsis" ToolTip="{Binding ProgrammeTitle}" />
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock FontSize="13" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center"
+                                           Typography.NumeralAlignment="Tabular">
+                                    <Run Text="{Binding ProgrammeTime, Mode=OneWay}" /><Run Text="  ·  " /><Run Text="{Binding ProgrammeLeft, Mode=OneWay}" />
+                                </TextBlock>
+                                <ProgressBar Grid.Column="1" Style="{StaticResource ThinProgress}" Height="4" Margin="14,0,0,0"
+                                             VerticalAlignment="Center" Value="{Binding ProgrammeProgress, Mode=OneWay}" />
+                            </Grid>
+                            <TextBlock Text="{Binding ProgrammeDescription}" FontSize="13.5" Foreground="{StaticResource MutedBrush}"
+                                       TextWrapping="Wrap" LineHeight="20" MaxHeight="60" TextTrimming="WordEllipsis" Margin="0,12,0,0"
+                                       ToolTip="{Binding ProgrammeDescription}"
+                                       Visibility="{Binding ProgrammeDescription, Converter={StaticResource NotNullToVisible}}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,14,0,0"
+                                        Visibility="{Binding NextProgrammeText, Converter={StaticResource NotNullToVisible}}">
+                                <TextBlock Text="A SEGUIR" Style="{StaticResource SectionLabel}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding NextProgrammeText}" FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <TextBlock DockPanel.Dock="Top" Text="{Binding ProgrammeMessage}" Foreground="{StaticResource MutedBrush}"
+                                   Margin="0,18,0,0" TextWrapping="Wrap"
+                                   Visibility="{Binding ProgrammeMessage, Converter={StaticResource NotNullToVisible}}" />
+                        <Border />
+                    </DockPanel>
+
+                    <Border Grid.Column="2" BorderBrush="{StaticResource LineBrush}" BorderThickness="1,0,0,0" Padding="20,0,0,0">
+                        <DockPanel>
+                            <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                                <Border DockPanel.Dock="Right" CornerRadius="8" Padding="2" Background="{StaticResource PanelRaisedBrush}">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="TodayButton" Style="{StaticResource PillToggle}" Content="Hoje" GroupName="DiaDaGrade"
+                                                     IsChecked="True" Tag="0" Click="OnDayClick" />
+                                        <RadioButton x:Name="TomorrowButton" Style="{StaticResource PillToggle}" Content="Amanhã" GroupName="DiaDaGrade"
+                                                     Tag="1" Click="OnDayClick" />
+                                    </StackPanel>
+                                </Border>
+                                <TextBlock Text="Programação" FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <Grid>
+                                <ListBox x:Name="ScheduleList" ItemsSource="{Binding ScheduleRows}" Background="Transparent"
+                                         BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource ScheduleItemStyle}"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="False"
+                                         VirtualizingPanel.IsVirtualizing="False">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:ScheduleRow}">
+                                            <Grid>
+                                                <TextBlock Text="{Binding DayLabel}" Style="{StaticResource SectionLabel}" Margin="10,14,0,6"
+                                                           Visibility="{Binding IsDay, Converter={StaticResource BoolToVisible}}" />
+                                                <Border x:Name="Line" CornerRadius="8" Padding="10,7" Background="Transparent"
+                                                        Visibility="{Binding IsDay, Converter={StaticResource BoolToCollapsed}}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="48" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock x:Name="Time" Text="{Binding Time}" FontSize="13" Foreground="{StaticResource MutedBrush}"
+                                                                   Typography.NumeralAlignment="Tabular" />
+                                                        <TextBlock x:Name="Title" Grid.Column="1" Text="{Binding Title}" FontSize="13"
+                                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
+                                                        <TextBlock x:Name="NowTag" Grid.Column="2" Text="AGORA" FontSize="10" FontWeight="Bold"
+                                                                   Foreground="{StaticResource SinalAccentSoftBrush}" Margin="8,0,0,0"
+                                                                   VerticalAlignment="Center" Visibility="Collapsed" />
+                                                    </Grid>
+                                                </Border>
+                                            </Grid>
+                                            <DataTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding IsPast}" Value="True">
+                                                    <Setter TargetName="Title" Property="Foreground" Value="{StaticResource MutedBrush}" />
+                                                </DataTrigger>
+                                                <DataTrigger Binding="{Binding IsNow}" Value="True">
+                                                    <Setter TargetName="Line" Property="Background" Value="{StaticResource PanelRaisedBrush}" />
+                                                    <Setter TargetName="Time" Property="Foreground" Value="{StaticResource SinalAccentSoftBrush}" />
+                                                    <Setter TargetName="Time" Property="FontWeight" Value="SemiBold" />
+                                                    <Setter TargetName="Title" Property="FontWeight" Value="SemiBold" />
+                                                    <Setter TargetName="NowTag" Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock Foreground="{StaticResource MutedBrush}" TextWrapping="Wrap" Margin="0,8,0,0" FontSize="13"
+                                           Text="A programação do canal aberto aparece aqui.">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ScheduleRows.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+                        </DockPanel>
+                    </Border>
+                </Grid>
+            </Grid>
+
+            <!-- Movies and series: categories, posters and the page of each title, over the live columns. -->
+            <views:VodPage x:Name="VodPage" Grid.ColumnSpan="3"
+                           Visibility="{Binding IsVodPage, Converter={StaticResource BoolToVisible}}" />
+        </Grid>
+    </Grid>
+</UserControl>

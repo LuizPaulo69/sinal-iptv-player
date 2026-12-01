@@ -1,0 +1,74 @@
+# Publica uma versão quando uma tag vX.Y.Z é enviada: roda os testes, gera o instalador, o zip e o
+# SHA256SUMS.txt (tools/empacotar.ps1) e cria a Release com as notas da versão tiradas do CHANGELOG.md.
+# A tag tem de bater com a <Version> do Directory.Build.props.
+# Só roda com o repositório público (em repositório privado, os minutos do Actions são cobrados).
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    if: github.event.repository.private == false
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Conferir a versão
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content Directory.Build.props
+          $version = @($props.Project.PropertyGroup | ForEach-Object { $_.Version } | Where-Object { $_ })[0]
+          if ("v$version" -ne "${{ github.ref_name }}") {
+            throw "A tag ${{ github.ref_name }} não bate com a versão $version do Directory.Build.props."
+          }
+
+      - name: Testes
+        run: dotnet test tests/IptvPlayer.Core.Tests -c Release
+
+      - name: Instalar o Inno Setup
+        run: choco install innosetup -y --no-progress
+
+      - name: Gerar instalador e zip
+        shell: pwsh
+        run: ./tools/empacotar.ps1
+
+      - name: Notas da versão
+        shell: pwsh
+        run: |
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          [string[]]$lines = Get-Content CHANGELOG.md -Encoding utf8
+          $start = [Array]::FindIndex($lines, [Predicate[string]] { param($l) $l.StartsWith("## [$version]") })
+          if ($start -lt 0) { throw "O CHANGELOG.md não tem a seção [$version]." }
+          $end = [Array]::FindIndex($lines, $start + 1, [Predicate[string]] { param($l) $l.StartsWith("## [") })
+          if ($end -lt 0) { $end = $lines.Length }
+          $notes = $lines[($start + 1)..($end - 1)] + @(
+            "",
+            "## Qual arquivo baixar",
+            "",
+            "- **SinalIPTVPlayer-$version-instalador-win-x64.exe**: instala e cria o atalho no menu Iniciar (não pede administrador).",
+            "- **SinalIPTVPlayer-$version-win-x64.zip**: sem instalar; extraia e abra o ``IptvPlayer.exe``.",
+            "",
+            "Windows 10 ou 11, 64 bits. O programa não é assinado: na primeira vez o Windows pode mostrar",
+            """O Windows protegeu o computador"". Clique em **Mais informações** e depois em **Executar assim mesmo**.",
+            "As somas SHA-256 dos arquivos estão em ``SHA256SUMS.txt``.",
+            "",
+            "O Sinal não vem com canais nem listas: use com um serviço de IPTV que você tenha direito de assistir."
+          )
+          [System.IO.File]::WriteAllLines("$PWD/notas.md", [string[]]$notes)
+
+      - name: Criar a Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem artefatos -File | ForEach-Object { $_.FullName }
+          gh release create "${{ github.ref_name }}" @files --title "Sinal IPTV Player ${{ github.ref_name }}" --notes-file notas.md
