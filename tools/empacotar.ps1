@@ -59,7 +59,8 @@ $setup = Join-Path $out "SinalIPTVPlayer-$version-instalador-win-x64.exe"
 Write-Host "== somas SHA-256"
 $sums = Get-FileHash -Algorithm SHA256 $setup, $zip |
     ForEach-Object { "{0}  {1}" -f $_.Hash.ToLowerInvariant(), (Split-Path $_.Path -Leaf) }
-[System.IO.File]::WriteAllLines((Join-Path $out "SHA256SUMS.txt"), [string[]]$sums)
+# Quebra de linha do Linux, para o `sha256sum -c` funcionar também fora do Windows.
+[System.IO.File]::WriteAllText((Join-Path $out "SHA256SUMS.txt"), (($sums -join "`n") + "`n"))
 
 Write-Host ""
 Get-ChildItem $out -File | ForEach-Object { "{0,-50} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
